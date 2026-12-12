@@ -1,10 +1,14 @@
 const fs=require('fs'),path=require('path'),os=require('os'),{execFile}=require('child_process');
 const run=(cmd,args,opt={})=>new Promise((ok,no)=>execFile(cmd,args,{maxBuffer:1e8,...opt},(e,o,err)=>e?no(new Error(String(err||e).slice(-600))):ok(o)));
 const ffmpeg=(process.env.FFMPEG||require('ffmpeg-static')).replace('app.asar','app.asar.unpacked');
-// Built-in Windows voices: free and offline
-async function speak(text,female,out){
-  const script=`Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;$s.SelectVoiceByHints('${female?'Female':'Male'}');$f=New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(44100,16,2);$s.SetOutputToWaveFile($env:OUT,$f);$s.Speak($env:TXT);$s.Dispose()`;
-  await run('powershell',['-NoProfile','-Command',script],{env:{...process.env,OUT:out,TXT:text}});
+// Piper voices: free, offline, bundled with the installer
+async function speak(text,voice,out){
+  const root=process.resourcesPath,raw=out+'.raw.wav';
+  await new Promise((ok,no)=>{
+    const p=execFile(path.join(root,'piper','piper.exe'),['--model',path.join(root,'voices',`en_US-${voice}-medium.onnx`),'--output_file',raw],e=>e?no(e):ok());
+    p.stdin.end(text+'\n');
+  });
+  await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
 }
 const secs=f=>(fs.statSync(f).size-44)/176400;
 const stamp=t=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',');
@@ -22,7 +26,7 @@ async function render(d,{images,music,out},progress,tts=speak){
       let t=0,srt='',wavs=[];
       for(const [j,l] of s.lines.entries()){
         const w=path.join(tmp,`l${j}.wav`);
-        await tts(l.text,/^female/.test(d.characters[l.who]?.voice||''),w);
+        await tts(l.text,l.who==='NARRATOR'?'ljspeech':/^female/.test(d.characters[l.who]?.voice||'')?'kristin':'joe',w);
         const len=secs(w);
         srt+=`${j+1}\n${stamp(t)} --> ${stamp(t+len)}\n${l.who==='NARRATOR'?'':l.who+': '}${l.text}\n\n`;
         t+=len;wavs.push(w);

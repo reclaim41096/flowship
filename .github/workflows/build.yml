@@ -1,0 +1,26 @@
+name: Build Windows installer
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Get Piper and voices
+        shell: bash
+        run: |
+          mkdir -p vendor/voices
+          curl -fsSL -o p.zip https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip
+          unzip -q p.zip -d vendor
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/6199368b7e3f2f3b8033a697872ecbad2969f93e/en/en_US
+          for v in ljspeech kristin joe; do
+            for e in onnx onnx.json; do curl -fsSL -o vendor/voices/en_US-$v-medium.$e $base/$v/medium/en_US-$v-medium.$e; done
+            curl -fsSL -o vendor/voices/$v-MODEL_CARD.txt $base/$v/medium/MODEL_CARD
+            echo "Hello from Flowship" | ./vendor/piper/piper.exe --model vendor/voices/en_US-$v-medium.onnx --output_file test-$v.wav
+            test -s test-$v.wav
+          done
+      - run: npm ci
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with: {name: Flowship-Setup, path: dist/*.exe, if-no-files-found: error}
