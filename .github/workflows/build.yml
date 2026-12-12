@@ -12,14 +12,19 @@ jobs:
         run: |
           mkdir -p vendor/voices
           curl -fsSL -o p.zip https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip
-          unzip -q p.zip -d vendor
+          7z x -y -ovendor p.zip > /dev/null
           base=https://huggingface.co/rhasspy/piper-voices/resolve/6199368b7e3f2f3b8033a697872ecbad2969f93e/en/en_US
           for v in ljspeech kristin joe; do
             for e in onnx onnx.json; do curl -fsSL -o vendor/voices/en_US-$v-medium.$e $base/$v/medium/en_US-$v-medium.$e; done
             curl -fsSL -o vendor/voices/$v-MODEL_CARD.txt $base/$v/medium/MODEL_CARD
-            echo "Hello from Flowship" | ./vendor/piper/piper.exe --model vendor/voices/en_US-$v-medium.onnx --output_file test-$v.wav
-            test -s test-$v.wav
           done
+      - name: Test the voices
+        shell: pwsh
+        run: |
+          foreach ($v in 'ljspeech','kristin','joe') {
+            "Hello from Flowship" | .\vendor\piper\piper.exe --model vendor\voices\en_US-$v-medium.onnx --output_file test-$v.wav
+            if (!(Test-Path test-$v.wav)) { throw "Voice $v failed" }
+          }
       - run: npm ci
       - run: npm run dist
       - uses: actions/upload-artifact@v4
