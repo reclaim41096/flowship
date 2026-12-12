@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><title>Flowship</title>
+<style>
+:root{--ink:#14183a;--blue:#3340e0;--sun:#ffd43b;--bg:#eef0fb;--card:#fff}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:grid;grid-template:auto 1fr auto/1fr 320px;gap:16px;padding:20px}
+header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
+h1{font:800 34px "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-1px;color:var(--blue)}
+textarea{width:100%;height:100%;resize:none;border:0;border-radius:16px;padding:20px;font-family:inherit;font-size:16px;line-height:1.6;background:var(--card);color:var(--ink)}
+aside{overflow:auto;display:flex;flex-direction:column;gap:12px}
+label{font-weight:600;display:grid;gap:4px}
+select,button{font:600 15px "Segoe UI",sans-serif;padding:11px 14px;border-radius:10px;border:2px solid #d5d8f2;background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue)}
+#make{background:var(--sun);border-color:var(--sun);font-size:19px}
+button:disabled{opacity:.45;cursor:default}
+small{overflow-wrap:anywhere}
+footer{grid-column:1/-1;background:var(--ink);color:#fff;border-radius:16px;padding:14px;min-width:0}
+#strip{display:flex;gap:10px;overflow:auto;margin-top:8px}
+.f{flex:0 0 170px;height:96px;overflow:hidden;border-radius:8px;background:var(--blue);border-top:6px dotted var(--sun);padding:6px 10px;font-size:13px}
+progress{width:100%;accent-color:var(--blue)}
+</style>
+<header><h1>Flowship</h1><button id="sample">Try a sample script</button></header>
+<textarea id="script" aria-label="Script" placeholder="Paste your script here"></textarea>
+<aside>
+<label>Shape<select id="ratio"><option value="">As written in script</option><option>16:9</option><option>9:16</option></select></label>
+<label>Captions<select id="captions"><option value="">As written in script</option><option value="simple">On</option><option value="none">Off</option></select></label>
+<button id="copy">Copy image prompts</button>
+<button id="folder">Choose images folder</button><small id="fname">Name images 1.png, 2.png and so on.</small>
+<button id="music">Add music (optional)</button><small id="mname"></small>
+<button id="make" disabled>Make video</button>
+<progress id="bar" value="0" hidden></progress><div id="status" role="status"></div>
+<button id="open" hidden>Show my video</button>
+</aside>
+<footer><div id="info">Your scenes will appear here.</div><div id="strip"></div></footer>
+<script src="parser.js"></script>
+<script>
+const $=id=>document.getElementById(id);let images='',music='',out='',d=parseScript(''),busy=false;
+function update(){
+  d=parseScript($('script').value);
+  const has=$('script').value.trim();
+  $('info').textContent=!has?'Your scenes will appear here.':d.errors[0]||`${d.scenes.length} scenes, about ${Math.floor(d.seconds/60)} min ${d.seconds%60} sec`;
+  $('strip').replaceChildren(...d.scenes.map((s,i)=>{const e=document.createElement('div');e.className='f';e.textContent=`${i+1}. ${s.image}`;return e}));
+  $('make').disabled=busy||!images||!has||d.errors.length>0;
+}
+$('script').oninput=update;
+$('sample').onclick=()=>{$('script').value=`TITLE: The Last Bus
+RATIO: 9:16
+STYLE: realistic, cinematic
+CAPTIONS: simple
+
+CHARACTERS
+ADA | female voice | young woman, short black hair, yellow raincoat
+
+SCENE 1
+IMAGE: ADA waits at a bus stop at night, heavy rain
+MOTION: slow zoom in
+NARRATOR: Ada had waited for almost an hour.
+ADA: He is not coming, is he?`;update()};
+$('copy').onclick=async()=>{await api.copy(d.prompts.map((p,i)=>`${i+1}. ${p}`).join('\n\n'));$('status').textContent=`Copied ${d.prompts.length} prompts.`};
+$('folder').onclick=async()=>{images=await api.pick('folder');$('fname').textContent=images;update()};
+$('music').onclick=async()=>{music=await api.pick('music');$('mname').textContent=music};
+api.onProgress(p=>{$('bar').hidden=false;$('bar').max=p.total;$('bar').value=p.done;$('status').textContent=`${p.step} (${p.done}/${p.total})`});
+$('make').onclick=async()=>{busy=true;update();$('open').hidden=true;
+  try{out=await api.make({script:$('script').value,ratio:$('ratio').value,captions:$('captions').value,images,music});if(out){$('status').textContent='Video saved.';$('open').hidden=false}}
+  catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}
+  busy=false;$('bar').hidden=true;update()};
+$('open').onclick=()=>api.show(out);
+</script>
