@@ -67,7 +67,7 @@ NARRATOR: So she walked home alone.`;update()};
 $('copy').onclick=async()=>{await api.copy(d.prompts.map((p,i)=>`${i+1}. ${p}`).join('\n\n'));$('status').textContent=`Copied ${d.prompts.length} prompts.`};
 $('folder').onclick=async()=>{images=await api.pick('folder');$('fname').textContent=images;update()};
 $('music').onclick=async()=>{music=await api.pick('music');$('mname').textContent=music};
-$('flow').onclick=async()=>{try{const n=await api.flow({script:$('script').value,ratio:$('ratio').value,images});$('status').textContent=n?`Waiting for Flow: ${n} images. Keep the Flow tab visible.`:'This folder already has all the images.'}catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}};
+$('flow').onclick=async()=>{try{const n=await api.flow({script:$('script').value,ratio:$('ratio').value,images});$('status').textContent=n?`Waiting for Flow: ${n} images. Click the outlined arrow in Flow for each image.`:'This folder already has all the images.'}catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}};
 $('stop').onclick=async()=>{await api.stop();$('status').textContent='Stopped.'};
 $('addon').onclick=()=>api.addon();
 api.onProgress(p=>{$('bar').hidden=false;$('bar').max=p.total;$('bar').value=p.done;$('status').textContent=`${p.step} (${p.done}/${p.total})`});
