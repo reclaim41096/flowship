@@ -18,6 +18,8 @@
   "electron-builder": "26.18.0"
  },
  "build": {
+  "compression": "maximum",
+  "electronLanguages": ["en-US"],
   "appId": "com.emmytech.flowship",
   "files": [
    "*.js",

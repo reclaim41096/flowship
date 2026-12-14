@@ -26,7 +26,7 @@ async function render(d,{images,music,out},progress,tts=speak){
       let t=0,srt='',wavs=[];
       for(const [j,l] of s.lines.entries()){
         const w=path.join(tmp,`l${j}.wav`);
-        await tts(l.text,l.who==='NARRATOR'?'ljspeech':/^female/.test(d.characters[l.who]?.voice||'')?'kristin':'joe',w);
+        await tts(l.text,'ljspeech',w);
         const len=secs(w);
         srt+=`${j+1}\n${stamp(t)} --> ${stamp(t+len)}\n${l.who==='NARRATOR'?'':l.who+': '}${l.text}\n\n`;
         t+=len;wavs.push(w);
