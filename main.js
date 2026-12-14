@@ -2,7 +2,7 @@ const {app,BrowserWindow,ipcMain,dialog,shell,clipboard}=require('electron'),pat
 const parse=require('./parser'),render=require('./render');
 const bridge=require('./bridge');
 let win;
-app.whenReady().then(()=>{win=new BrowserWindow({width:1240,height:800,minWidth:900,minHeight:620,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js')}});win.loadFile('index.html');bridge.listen(p=>win.webContents.send('progress',p))});
+app.whenReady().then(()=>{win=new BrowserWindow({width:1240,height:800,minWidth:900,minHeight:620,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js')}});win.loadFile('index.html');win.on('page-title-updated',e=>{e.preventDefault();win.setTitle('Flowship '+app.getVersion())});checkForUpdate();bridge.listen(p=>win.webContents.send('progress',p))});
 app.on('window-all-closed',()=>app.quit());
 ipcMain.handle('pick',async(_,kind)=>{const r=await dialog.showOpenDialog(win,kind==='folder'?{properties:['openDirectory']}:{properties:['openFile'],filters:[{name:'Music',extensions:['mp3','wav','m4a']}]});return r.filePaths[0]||''});
 ipcMain.handle('copy',(_,t)=>clipboard.writeText(t));
@@ -23,3 +23,14 @@ ipcMain.handle('flow',(_,{script,ratio,images})=>{
 });
 ipcMain.handle('stop',()=>bridge.stop());
 ipcMain.handle('addon',()=>shell.openPath(path.join(process.resourcesPath,'extension')));
+// Downloads new GitHub releases in the background, then asks before restarting
+function checkForUpdate(){
+  if(!app.isPackaged)return;
+  const {autoUpdater}=require('electron-updater');
+  autoUpdater.on('error',e=>console.log('Update check failed:',e.message));
+  autoUpdater.on('update-downloaded',async i=>{
+    const r=await dialog.showMessageBox(win,{message:`Flowship ${i.version} is ready.`,detail:'Restart to update. Choose Later if a video is still being made.',buttons:['Restart now','Later'],cancelId:1});
+    if(r.response===0)autoUpdater.quitAndInstall(true,true);
+  });
+  autoUpdater.checkForUpdates().catch(()=>{});
+}

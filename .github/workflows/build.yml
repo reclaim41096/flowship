@@ -1,5 +1,7 @@
 name: Build Windows installer
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -26,6 +28,12 @@ jobs:
             if (!(Test-Path test-$v.wav)) { throw "Voice $v failed" }
           }
       - run: npm ci
-      - run: npm run dist
+      - name: Build and release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm version 0.2.${{ github.run_number }} --no-git-tag-version
+          npx electron-builder --win --publish always
       - uses: actions/upload-artifact@v4
         with: {name: Flowship-Setup, path: dist/*.exe, if-no-files-found: error}
