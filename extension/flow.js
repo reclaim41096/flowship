@@ -3,15 +3,28 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const images=()=>[...document.querySelectorAll('img.image')].map(i=>i.src);
 const active=async id=>(await send('/job')).id===id;
 let busy=false;
+function press(el){
+  const r=el.getBoundingClientRect(),o={bubbles:true,cancelable:true,view:window,button:0,clientX:r.x+r.width/2,clientY:r.y+r.height/2};
+  for(const t of ['pointerover','pointerdown','mousedown','pointerup','mouseup'])el.dispatchEvent(new (t.startsWith('pointer')?PointerEvent:MouseEvent)(t,{...o,pointerType:'mouse',isPrimary:true}));
+  el.click();
+}
 async function makeOne(id,item){
   const box=document.querySelector('div.ProseMirror');
   if(!box)throw new Error('Open a Flow project first.');
   const before=new Set(images());
   box.focus();document.execCommand('selectAll');document.execCommand('insertText',false,item.prompt);
   await sleep(800);
-  const go=document.querySelector('button[aria-label="Start generation"]');
+  const go=[...document.querySelectorAll('button[aria-label="Start generation"]')].find(b=>b.offsetParent);
   if(!go||go.disabled)throw new Error('The Flow arrow button is not available.');
-  go.click();
+  const started=()=>!box.innerText.includes(item.prompt.slice(0,30));
+  press(go);
+  await sleep(5000);
+  if(!started()){
+    box.focus();
+    for(const type of ['keydown','keypress','keyup'])box.dispatchEvent(new KeyboardEvent(type,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));
+    await sleep(5000);
+    if(!started())throw new Error('Flow ignored the add-on click and Enter key.');
+  }
   for(let i=0;i<90;i++){
     await sleep(2000);
     if(!await active(id))return;
