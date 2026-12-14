@@ -1,7 +1,8 @@
 const {app,BrowserWindow,ipcMain,dialog,shell,clipboard}=require('electron'),path=require('path');
 const parse=require('./parser'),render=require('./render');
+const bridge=require('./bridge');
 let win;
-app.whenReady().then(()=>{win=new BrowserWindow({width:1240,height:800,minWidth:900,minHeight:620,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js')}});win.loadFile('index.html')});
+app.whenReady().then(()=>{win=new BrowserWindow({width:1240,height:800,minWidth:900,minHeight:620,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js')}});win.loadFile('index.html');bridge.listen(p=>win.webContents.send('progress',p))});
 app.on('window-all-closed',()=>app.quit());
 ipcMain.handle('pick',async(_,kind)=>{const r=await dialog.showOpenDialog(win,kind==='folder'?{properties:['openDirectory']}:{properties:['openFile'],filters:[{name:'Music',extensions:['mp3','wav','m4a']}]});return r.filePaths[0]||''});
 ipcMain.handle('copy',(_,t)=>clipboard.writeText(t));
@@ -14,3 +15,11 @@ ipcMain.handle('make',async(_,{script,ratio,captions,images,music})=>{
   await render(d,{images,music,out:r.filePath},p=>win.webContents.send('progress',p));
   return r.filePath;
 });
+ipcMain.handle('flow',(_,{script,ratio,images})=>{
+  const d=parse(script);if(ratio)d.ratio=ratio;const p=parse(script).prompts.map(x=>x.replace(/(16:9|9:16) frame/,d.ratio+' frame'));
+  if(d.errors.length)throw new Error(d.errors[0]);
+  const items=p.map((prompt,i)=>({n:i+1,prompt})).filter(x=>!render.findImage(images,x.n));
+  bridge.start(images,items);return items.length;
+});
+ipcMain.handle('stop',()=>bridge.stop());
+ipcMain.handle('addon',()=>shell.openPath(path.join(process.resourcesPath,'extension')));

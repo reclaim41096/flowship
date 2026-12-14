@@ -25,6 +25,9 @@ progress{width:100%;accent-color:var(--blue)}
 <label>Captions<select id="captions"><option value="">As written in script</option><option value="simple">On</option><option value="none">Off</option></select></label>
 <button id="copy">Copy image prompts</button>
 <button id="folder">Choose images folder</button><small id="fname">Name images 1.png, 2.png and so on.</small>
+<button id="flow" disabled>Make images in Flow</button>
+<button id="stop">Stop images</button>
+<button id="addon">Show Flow add-on folder</button>
 <button id="music">Add music (optional)</button><small id="mname"></small>
 <button id="make" disabled>Make video</button>
 <progress id="bar" value="0" hidden></progress><div id="status" role="status"></div>
@@ -39,6 +42,7 @@ function update(){
   const has=$('script').value.trim();
   $('info').textContent=!has?'Your scenes will appear here.':d.errors[0]||`${d.scenes.length} scenes, about ${Math.floor(d.seconds/60)} min ${d.seconds%60} sec`;
   $('strip').replaceChildren(...d.scenes.map((s,i)=>{const e=document.createElement('div');e.className='f';e.textContent=`${i+1}. ${s.image}`;return e}));
+  $('flow').disabled=!images||!has||d.errors.length>0;
   $('make').disabled=busy||!images||!has||d.errors.length>0;
 }
 $('script').oninput=update;
@@ -54,10 +58,18 @@ SCENE 1
 IMAGE: ADA waits at a bus stop at night, heavy rain
 MOTION: slow zoom in
 NARRATOR: Ada had waited for almost an hour.
-ADA: He is not coming, is he?`;update()};
+NARRATOR: He was not coming.
+
+SCENE 2
+IMAGE: ADA walks home alone under a street lamp
+MOTION: slow zoom out
+NARRATOR: So she walked home alone.`;update()};
 $('copy').onclick=async()=>{await api.copy(d.prompts.map((p,i)=>`${i+1}. ${p}`).join('\n\n'));$('status').textContent=`Copied ${d.prompts.length} prompts.`};
 $('folder').onclick=async()=>{images=await api.pick('folder');$('fname').textContent=images;update()};
 $('music').onclick=async()=>{music=await api.pick('music');$('mname').textContent=music};
+$('flow').onclick=async()=>{try{const n=await api.flow({script:$('script').value,ratio:$('ratio').value,images});$('status').textContent=n?`Waiting for Flow: ${n} images. Keep the Flow tab visible.`:'This folder already has all the images.'}catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}};
+$('stop').onclick=async()=>{await api.stop();$('status').textContent='Stopped.'};
+$('addon').onclick=()=>api.addon();
 api.onProgress(p=>{$('bar').hidden=false;$('bar').max=p.total;$('bar').value=p.done;$('status').textContent=`${p.step} (${p.done}/${p.total})`});
 $('make').onclick=async()=>{busy=true;update();$('open').hidden=true;
   try{out=await api.make({script:$('script').value,ratio:$('ratio').value,captions:$('captions').value,images,music});if(out){$('status').textContent='Video saved.';$('open').hidden=false}}

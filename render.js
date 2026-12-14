@@ -35,7 +35,7 @@ async function render(d,{images,music,out},progress,tts=speak){
       let audio=['-f','lavfi','-i','anullsrc=r=44100:cl=stereo'];
       if(wavs.length){fs.writeFileSync(path.join(tmp,'a.txt'),wavs.map((_,j)=>`file 'l${j}.wav'`).join('\n'));await f(['-f','concat','-i','a.txt','voice.wav']);audio=['-i','voice.wav']}
       const m=s.motion,p=`on/${frames}`,mid='iw/2-(iw/zoom/2)';
-      const z=m.includes('out')?`1.2-0.2*${p}`:m.includes('pan')?'1.2':`1+0.2*${p}`;
+      const z=m.includes('out')?`1.35-0.35*${p}`:m.includes('pan')?'1.35':`1+0.35*${p}`;
       const x=m.includes('left')?`(iw-iw/zoom)*(1-${p})`:m.includes('right')?`(iw-iw/zoom)*${p}`:mid;
       let vf=`scale=${W*2}:${H*2}:force_original_aspect_ratio=increase,crop=${W*2}:${H*2},zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=30`;
       if(srt&&!/^(none|no|off)/i.test(d.captions)){fs.writeFileSync(path.join(tmp,'c.srt'),srt);vf+=`,subtitles=c.srt:force_style='Fontsize=${H>W?12:18},Bold=1,Outline=2,MarginV=30'`}
@@ -49,4 +49,4 @@ async function render(d,{images,music,out},progress,tts=speak){
     else fs.copyFileSync(path.join(tmp,'joined.mp4'),out);
   }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 }
-module.exports=render;
+module.exports=render;render.findImage=findImage;
