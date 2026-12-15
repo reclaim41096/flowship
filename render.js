@@ -5,10 +5,10 @@ const ffmpeg=(process.env.FFMPEG||require('ffmpeg-static')).replace('app.asar','
 async function speak(text,voice,out){
   const root=process.resourcesPath,raw=out+'.raw.wav';
   await new Promise((ok,no)=>{
-    const p=execFile(path.join(root,'piper','piper.exe'),['--model',path.join(root,'voices',`en_US-${voice}-medium.onnx`),'--output_file',raw],e=>e?no(e):ok());
+    const p=execFile(path.join(root,'piper','piper.exe'),['--model',path.join(root,'voices',`en_US-${voice}-medium.onnx`),'--output_file',raw,'--length_scale','1.18','--sentence_silence','0.5'],e=>e?no(e):ok());
     p.stdin.end(text+'\n');
   });
-  await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
+  await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-af','apad=pad_dur=0.7','-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
 }
 const secs=f=>(fs.statSync(f).size-44)/176400;
 const stamp=t=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',');

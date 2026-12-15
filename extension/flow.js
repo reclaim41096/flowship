@@ -16,6 +16,20 @@ async function tag(box,name){
   await sleep(1200);
   return true;
 }
+// The tile shows a small preview, so ask for the original size too and keep the largest
+async function largest(src){
+  const base=src.replace(/=[swh]\d[\w-]*$/,'');
+  let best=null;
+  for(const url of [base+'=s0',base+'=s4096',src]){
+    try{
+      const r=await fetch(url);if(!r.ok)continue;
+      const blob=await r.blob(),pic=await createImageBitmap(blob);
+      if(!best||pic.width>best.w)best={blob,w:pic.width,h:pic.height};
+    }catch(e){}
+  }
+  if(!best)throw new Error('Could not download the picture from Flow.');
+  return best;
+}
 async function makeOne(id,item){
   const box=document.querySelector('div.ProseMirror');
   if(!box)throw new Error('Open a Flow project first.');
@@ -36,9 +50,9 @@ async function makeOne(id,item){
     if(!src)continue;
     mark('');
     await sleep(3000);
-    const blob=await (await fetch(src)).blob();
+    const {blob,w,h}=await largest(src);
     const data=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)});
-    await send('/image',{id,n:item.n,type:blob.type,data});
+    await send('/image',{id,n:item.n,type:blob.type,data,w,h});
     return;
   }
   throw new Error(`No image for scene ${item.n}. Check Flow for a limit or a blocked prompt.`);

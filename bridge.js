@@ -14,7 +14,7 @@ const server=http.createServer((req,res)=>{
           if(!item||!ext)throw new Error('bad image');
           fs.writeFileSync(path.join(job.folder,`${item.n}.${ext}`),Buffer.from(d.data,'base64'));
           job.items=job.items.filter(x=>x!==item);
-          notify({done:job.total-job.items.length,total:job.total,step:job.items.length?'Making images':'All images ready'});
+          notify({done:job.total-job.items.length,total:job.total,step:(job.items.length?'Saved':'All images ready, last one')+` ${d.w}x${d.h}`});
           if(!job.items.length)job=null;
         }else if(req.url==='/note'){notify({done:job.total-job.items.length,total:job.total,step:String(d.message).slice(0,200)})
         }else if(req.url==='/error'){notify({done:job.total-job.items.length,total:job.total,step:String(d.message).slice(0,200)});job=null}
