@@ -17,21 +17,24 @@ async function voiceFile(name){
   }
   return local;
 }
+// Less nasal and less metallic: more body, less 1 kHz honk, softer highs
+const WARM='highpass=f=70,equalizer=f=200:t=q:w=1:g=3,equalizer=f=1100:t=q:w=1.4:g=-3,equalizer=f=5500:t=q:w=1:g=-3,lowpass=f=9500';
 // Piper voices: free, offline, bundled with the installer
 async function speak(text,voice,out){
   const root=process.resourcesPath,raw=out+'.raw.wav';
   const deep=voice==='joe-deep',model=await voiceFile(deep?'joe':voice);
   await new Promise((ok,no)=>{
-    const p=execFile(path.join(root,'piper','piper.exe'),['--model',model,'--output_file',raw,'--length_scale','1.18','--sentence_silence','0.5'],e=>e?no(e):ok());
+    const p=execFile(path.join(root,'piper','piper.exe'),['--model',model,'--output_file',raw,'--length_scale','1.08','--noise_scale','0.9','--noise_w','1.0','--sentence_silence','0.5'],e=>e?no(e):ok());
     p.stdin.end(text+'\n');
   });
-  await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-af',(deep?'aresample=44100,asetrate=39690,aresample=44100,atempo=1.1111,':'')+'apad=pad_dur=0.7','-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
+  await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-af',(deep?'aresample=44100,asetrate=39690,aresample=44100,atempo=1.1111,':'')+WARM+',apad=pad_dur=0.7','-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
 }
 const secs=f=>(fs.statSync(f).size-44)/176400;
 const stamp=t=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',');
 const findImage=(dir,n)=>['png','jpg','jpeg','webp'].map(x=>path.join(dir,`${n}.${x}`)).find(fs.existsSync);
 async function render(d,{images,music,out},progress,tts=speak){
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'flowship-'));
+  const u=px=>Math.round(px*288/H*10)/10; // caption sizes are in a 288-high scale
   const [W,H]=d.ratio==='9:16'?[1080,1920]:[1920,1080];
   const missing=d.scenes.map((_,i)=>i+1).filter(n=>!findImage(images,n));
   if(missing.length)throw new Error('Missing images for scenes: '+missing.join(', '));
@@ -55,15 +58,17 @@ async function render(d,{images,music,out},progress,tts=speak){
       const z=m.includes('out')?`1.35-0.35*${p}`:m.includes('pan')?'1.35':`1+0.35*${p}`;
       const x=m.includes('left')?`(iw-iw/zoom)*(1-${p})`:m.includes('right')?`(iw-iw/zoom)*${p}`:mid;
       let vf=`scale=${W*2}:${H*2}:force_original_aspect_ratio=increase,crop=${W*2}:${H*2},zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=30`;
-      if(srt&&!/^(none|no|off)/i.test(d.captions)){fs.writeFileSync(path.join(tmp,'c.srt'),srt);vf+=`,subtitles=c.srt:force_style='Fontsize=${H>W?12:18},Bold=1,Outline=2,MarginV=30'`}
+      if(srt&&!/^(none|no|off)/i.test(d.captions)){fs.writeFileSync(path.join(tmp,'c.srt'),srt);vf+=`,subtitles=c.srt:force_style='Fontname=Arial,Fontsize=${u(H>W?52:40)},Bold=1,Outline=1.2,Shadow=0,Alignment=2,MarginV=${u(H*0.05)},MarginL=${u(W*0.1)},MarginR=${u(W*0.1)}'`}
       await f(['-i',findImage(images,i+1),...audio,'-vf',vf,'-af','apad','-t',String(length),'-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-c:a','aac','-ar','44100',`s${i}.mp4`]);
       clips.push(`file 's${i}.mp4'`);
     }
     progress({done:d.scenes.length,total:d.scenes.length,step:'Joining scenes'});
     fs.writeFileSync(path.join(tmp,'v.txt'),clips.join('\n'));
     await f(['-f','concat','-i','v.txt','-c','copy','joined.mp4']);
-    if(music)await f(['-i','joined.mp4','-stream_loop','-1','-i',music,'-filter_complex','[1:a]volume=0.15[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]','-map','0:v','-map','[a]','-c:v','copy','-c:a','aac',out]);
-    else fs.copyFileSync(path.join(tmp,'joined.mp4'),out);
+    if(music)await f(['-i','joined.mp4','-stream_loop','-1','-i',music,'-filter_complex','[1:a]volume=0.12[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]','-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','mixed.mp4']);
+    else fs.copyFileSync(path.join(tmp,'joined.mp4'),path.join(tmp,'mixed.mp4'));
+    // Final pass: bring the voice up to normal video loudness
+    await f(['-i','mixed.mp4','-c:v','copy','-af','loudnorm=I=-14:TP=-1.5:LRA=11','-c:a','aac','-b:a','192k',out]);
   }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 }
 module.exports=render;render.findImage=findImage;
