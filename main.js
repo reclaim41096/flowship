@@ -15,11 +15,16 @@ ipcMain.handle('make',async(_,{script,ratio,captions,images,music})=>{
   await render(d,{images,music,out:r.filePath},p=>win.webContents.send('progress',p));
   return r.filePath;
 });
-ipcMain.handle('flow',(_,{script,ratio,images})=>{
+ipcMain.handle('flow',(_,{script,ratio,images,portraits})=>{
   const d=parse(script);if(ratio)d.ratio=ratio;const p=parse(script).prompts.map(x=>x.replace(/(16:9|9:16) frame/,d.ratio+' frame'));
   if(d.errors.length)throw new Error(d.errors[0]);
-  const items=p.map((prompt,i)=>({n:i+1,prompt})).filter(x=>!render.findImage(images,x.n));
-  bridge.start(images,items);return items.length;
+  let folder=images,items=p.map((prompt,i)=>({n:i+1,prompt}));
+  if(portraits){
+    folder=path.join(images,'references');require('fs').mkdirSync(folder,{recursive:true});
+    items=d.portraits.map(x=>({n:x.n,prompt:x.prompt.replace(/(16:9|9:16) frame/,d.ratio+' frame')}));
+  }
+  items=items.filter(x=>!render.findImage(folder,x.n));
+  bridge.start(folder,items);return items.length;
 });
 ipcMain.handle('stop',()=>bridge.stop());
 ipcMain.handle('addon',()=>shell.openPath(path.join(process.resourcesPath,'extension')));

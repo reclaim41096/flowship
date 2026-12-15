@@ -25,7 +25,8 @@ progress{width:100%;accent-color:var(--blue)}
 <label>Captions<select id="captions"><option value="">As written in script</option><option value="simple">On</option><option value="none">Off</option></select></label>
 <button id="copy">Copy image prompts</button>
 <button id="folder">Choose images folder</button><small id="fname">Name images 1.png, 2.png and so on.</small>
-<button id="flow" disabled>Make images in Flow</button>
+<button id="portraits" disabled>1. Make character portraits</button>
+<button id="flow" disabled>2. Make scene images</button>
 <button id="stop">Stop images</button>
 <button id="addon">Show Flow add-on folder</button>
 <button id="music">Add music (optional)</button><small id="mname"></small>
@@ -42,32 +43,38 @@ function update(){
   const has=$('script').value.trim();
   $('info').textContent=!has?'Your scenes will appear here.':d.errors[0]||`${d.scenes.length} scenes, about ${Math.floor(d.seconds/60)} min ${d.seconds%60} sec`;
   $('strip').replaceChildren(...d.scenes.map((s,i)=>{const e=document.createElement('div');e.className='f';e.textContent=`${i+1}. ${s.image}`;return e}));
+  $('portraits').disabled=!images||!has||d.errors.length>0||!d.portraits.length;
   $('flow').disabled=!images||!has||d.errors.length>0;
   $('make').disabled=busy||!images||!has||d.errors.length>0;
 }
 $('script').oninput=update;
 $('sample').onclick=()=>{$('script').value=`TITLE: The Last Bus
+TYPE: film
 RATIO: 9:16
-STYLE: realistic, cinematic
 CAPTIONS: simple
 
 CHARACTERS
-ADA | female voice | young woman, short black hair, yellow raincoat
+ADA | female voice | a 27-year-old British woman, oval face, green eyes, light freckles, straight black chin-length bob, slim build, mustard-yellow hooded raincoat, blue jeans, white trainers
 
 SCENE 1
-IMAGE: ADA waits at a bus stop at night, heavy rain
+SHOT: full-length shot, side view
+IMAGE: ADA waits at a bus stop at night in heavy rain, hands in pockets
+LIGHT: cool street lamps, wet reflections
 MOTION: slow zoom in
 NARRATOR: Ada had waited for almost an hour.
-NARRATOR: He was not coming.
 
 SCENE 2
-IMAGE: ADA walks home alone under a street lamp
+SHOT: medium close-up
+IMAGE: ADA looks down at her phone under a street lamp, quiet sadness
+LIGHT: warm lamp from above, cool phone glow
 MOTION: slow zoom out
-NARRATOR: So she walked home alone.`;update()};
+NARRATOR: He was not coming.`;update()};
 $('copy').onclick=async()=>{await api.copy(d.prompts.map((p,i)=>`${i+1}. ${p}`).join('\n\n'));$('status').textContent=`Copied ${d.prompts.length} prompts.`};
 $('folder').onclick=async()=>{images=await api.pick('folder');$('fname').textContent=images;update()};
 $('music').onclick=async()=>{music=await api.pick('music');$('mname').textContent=music};
-$('flow').onclick=async()=>{try{const n=await api.flow({script:$('script').value,ratio:$('ratio').value,images});$('status').textContent=n?`Waiting for Flow: ${n} images. Click the outlined arrow in Flow for each image.`:'This folder already has all the images.'}catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}};
+const make=async portraits=>{try{const n=await api.flow({portraits,script:$('script').value,ratio:$('ratio').value,images});$('status').textContent=n?portraits?`${n} portraits: click the arrow for each. Then save each person in Flow as a Character.`:`${n} images. For each: click the end of the prompt, type @ and pick the character, then click the arrow.`:'This folder already has all the images.'}catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}};
+$('portraits').onclick=()=>make(true);
+$('flow').onclick=()=>make(false);
 $('stop').onclick=async()=>{await api.stop();$('status').textContent='Stopped.'};
 $('addon').onclick=()=>api.addon();
 api.onProgress(p=>{$('bar').hidden=false;$('bar').max=p.total;$('bar').value=p.done;$('status').textContent=`${p.step} (${p.done}/${p.total})`});
