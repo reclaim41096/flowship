@@ -29,6 +29,7 @@ function parse(text){
   d.prompts=d.scenes.map(x=>{const c=who(x.image);return line([
     c.length&&'Use the attached reference image as the exact character: preserve face, facial structure, skin tone, hairstyle and likeness precisely',
     'Hyperrealistic, photorealistic photograph',x.shot,x.image,...c.map(([n,v])=>`${n} is ${v.desc}`),x.light,x.camera||d.camera||look,d.style,skin,`${d.ratio} frame, no text`])});
+  d.tags=d.scenes.map(x=>who(x.image).map(([n])=>n));
   d.portraits=Object.entries(d.characters).map(([n,v])=>({n,prompt:line(['Hyperrealistic, photorealistic character reference portrait',`${n} is ${v.desc}`,'Head to knees, front-facing, standing still, neutral expression, plain light grey background, soft even studio light',skin,`${d.ratio} frame, no text`])}));
   d.seconds=Math.round(d.scenes.reduce((t,x)=>t+Math.max(x.duration,x.lines.join?x.lines.reduce((a,l)=>a+l.text.split(/\s+/).length/2.5,0):0,3),0));
   return d;

@@ -3,12 +3,28 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const images=()=>[...document.querySelectorAll('img.image')].map(i=>i.src);
 const active=async id=>(await send('/job')).id===id;
 let busy=false;
+// Attach each saved Flow character: type @ and pick "Name / Character" from the list
+async function tag(box,name){
+  box.focus();
+  const sel=getSelection();sel.selectAllChildren(box);sel.collapseToEnd();
+  document.execCommand('insertText',false,' @');
+  await sleep(1500);
+  const want=(name+' character').toLowerCase();
+  const hit=[...document.querySelectorAll('body *')].filter(e=>e.getClientRects().length&&(e.innerText||'').trim().replace(/\s+/g,' ').toLowerCase()===want).pop();
+  if(!hit)return false;
+  hit.click();
+  await sleep(1200);
+  return true;
+}
 async function makeOne(id,item){
   const box=document.querySelector('div.ProseMirror');
   if(!box)throw new Error('Open a Flow project first.');
   const before=new Set(images());
   box.focus();document.execCommand('selectAll');document.execCommand('insertText',false,item.prompt);
   await sleep(800);
+  for(const name of item.tags||[]){
+    if(!await tag(box,name))await send('/note',{id,message:`Could not pick ${name}. Add them yourself, then click the arrow.`});
+  }
   // The person clicks the arrow themselves; we outline it and wait for the new picture
   const go=[...document.querySelectorAll('button[aria-label="Start generation"]')].find(b=>b.offsetParent);
   const mark=v=>{if(go)go.style.outline=v};

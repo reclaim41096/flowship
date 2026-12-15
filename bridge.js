@@ -16,6 +16,7 @@ const server=http.createServer((req,res)=>{
           job.items=job.items.filter(x=>x!==item);
           notify({done:job.total-job.items.length,total:job.total,step:job.items.length?'Making images':'All images ready'});
           if(!job.items.length)job=null;
+        }else if(req.url==='/note'){notify({done:job.total-job.items.length,total:job.total,step:String(d.message).slice(0,200)})
         }else if(req.url==='/error'){notify({done:job.total-job.items.length,total:job.total,step:String(d.message).slice(0,200)});job=null}
       }
       res.end(JSON.stringify(req.url==='/job'&&job?{id:job.id,items:job.items}:{}));

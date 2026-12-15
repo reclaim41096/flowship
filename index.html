@@ -72,7 +72,7 @@ NARRATOR: He was not coming.`;update()};
 $('copy').onclick=async()=>{await api.copy(d.prompts.map((p,i)=>`${i+1}. ${p}`).join('\n\n'));$('status').textContent=`Copied ${d.prompts.length} prompts.`};
 $('folder').onclick=async()=>{images=await api.pick('folder');$('fname').textContent=images;update()};
 $('music').onclick=async()=>{music=await api.pick('music');$('mname').textContent=music};
-const make=async portraits=>{try{const n=await api.flow({portraits,script:$('script').value,ratio:$('ratio').value,images});$('status').textContent=n?portraits?`${n} portraits: click the arrow for each. Then save each person in Flow as a Character.`:`${n} images. For each: click the end of the prompt, type @ and pick the character, then click the arrow.`:'This folder already has all the images.'}catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}};
+const make=async portraits=>{try{const n=await api.flow({portraits,script:$('script').value,ratio:$('ratio').value,images});$('status').textContent=n?portraits?`${n} portraits: click the arrow for each. Then save each person in Flow as a Character.`:`${n} images. Check the character is attached, then click the outlined arrow.`:'This folder already has all the images.'}catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}};
 $('portraits').onclick=()=>make(true);
 $('flow').onclick=()=>make(false);
 $('stop').onclick=async()=>{await api.stop();$('status').textContent='Stopped.'};

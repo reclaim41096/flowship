@@ -18,7 +18,7 @@ ipcMain.handle('make',async(_,{script,ratio,captions,images,music})=>{
 ipcMain.handle('flow',(_,{script,ratio,images,portraits})=>{
   const d=parse(script);if(ratio)d.ratio=ratio;const p=parse(script).prompts.map(x=>x.replace(/(16:9|9:16) frame/,d.ratio+' frame'));
   if(d.errors.length)throw new Error(d.errors[0]);
-  let folder=images,items=p.map((prompt,i)=>({n:i+1,prompt}));
+  let folder=images,items=p.map((prompt,i)=>({n:i+1,prompt,tags:d.tags[i]}));
   if(portraits){
     folder=path.join(images,'references');require('fs').mkdirSync(folder,{recursive:true});
     items=d.portraits.map(x=>({n:x.n,prompt:x.prompt.replace(/(16:9|9:16) frame/,d.ratio+' frame')}));
