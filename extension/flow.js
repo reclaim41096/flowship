@@ -18,9 +18,11 @@ async function tag(box,name){
 }
 // The tile shows a small preview, so ask for the original size too and keep the largest
 async function largest(src){
-  const base=src.replace(/=[swh]\d[\w-]*$/,'');
+  // Flow addresses end like "=s512-rw?authuser=2": swap the size part and keep the rest
+  const u=new URL(src),size=/=[swh]\d[\w-]*$/,base=u.pathname.replace(size,'');
+  const make=sz=>u.origin+base+sz+u.search;
   let best=null;
-  for(const url of [base+'=s0',base+'=s4096',src]){
+  for(const url of [make('=s0'),make('=s4096'),make('=s2048-rw'),src]){
     try{
       const r=await fetch(url);if(!r.ok)continue;
       const blob=await r.blob(),pic=await createImageBitmap(blob);
