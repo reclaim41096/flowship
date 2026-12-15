@@ -20,12 +20,12 @@ async function voiceFile(name){
 // Piper voices: free, offline, bundled with the installer
 async function speak(text,voice,out){
   const root=process.resourcesPath,raw=out+'.raw.wav';
-  const model=await voiceFile(voice);
+  const deep=voice==='joe-deep',model=await voiceFile(deep?'joe':voice);
   await new Promise((ok,no)=>{
     const p=execFile(path.join(root,'piper','piper.exe'),['--model',model,'--output_file',raw,'--length_scale','1.18','--sentence_silence','0.5'],e=>e?no(e):ok());
     p.stdin.end(text+'\n');
   });
-  await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-af','apad=pad_dur=0.7','-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
+  await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-af',(deep?'aresample=44100,asetrate=39690,aresample=44100,atempo=1.1111,':'')+'apad=pad_dur=0.7','-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
 }
 const secs=f=>(fs.statSync(f).size-44)/176400;
 const stamp=t=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',');
