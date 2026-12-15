@@ -1,3 +1,3 @@
-{"manifest_version":3,"name":"Flowship for Flow","version":"0.1.4","description":"Makes Flowship images in Google Flow",
+{"manifest_version":3,"name":"Flowship for Flow","version":"0.1.5","description":"Makes Flowship images in Google Flow",
 "host_permissions":["http://127.0.0.1:47811/*"],"background":{"service_worker":"background.js"},
 "content_scripts":[{"matches":["https://flow.google.com/*"],"js":["flow.js"],"run_at":"document_idle"}]}

@@ -5,12 +5,12 @@ const ffmpeg=(process.env.FFMPEG||require('ffmpeg-static')).replace('app.asar','
 async function voiceFile(name){
   const file=`en_US-${name}-medium.onnx`,bundled=path.join(process.resourcesPath,'voices',file);
   if(fs.existsSync(bundled))return bundled;
-  const dir=path.join(require('electron').app.getPath('userData'),'voices'),local=path.join(dir,file);
+  const dir=path.join(require('electron').app.getPath('userData'),'voices-v2'),local=path.join(dir,file);
   fs.mkdirSync(dir,{recursive:true});
   for(const f of [file+'.json',file]){
     const target=path.join(dir,f);
     if(fs.existsSync(target))continue;
-    const res=await fetch(`https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/${name}/medium/${f}`);
+    const res=await fetch(`https://huggingface.co/rhasspy/piper-voices/resolve/6199368b7e3f2f3b8033a697872ecbad2969f93e/en/en_US/${name}/medium/${f}`);
     if(!res.ok)throw new Error('Could not download the voice. Check your internet and try again.');
     fs.writeFileSync(target+'.part',Buffer.from(await res.arrayBuffer()));
     fs.renameSync(target+'.part',target);

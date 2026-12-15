@@ -51,6 +51,7 @@ async function makeOne(id,item){
     mark('');
     await sleep(3000);
     const {blob,w,h}=await largest(src);
+    if((h>w)!==item.tall)throw new Error(`Picture ${item.n} came out ${w}x${h}, the wrong shape, so it was not saved. Set ${item.tall?'9:16':'16:9'} in Flow, then make images again.`);
     const data=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)});
     await send('/image',{id,n:item.n,type:blob.type,data,w,h});
     return;

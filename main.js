@@ -23,7 +23,7 @@ ipcMain.handle('flow',(_,{script,ratio,images,portraits})=>{
     folder=path.join(images,'references');require('fs').mkdirSync(folder,{recursive:true});
     items=d.portraits.map(x=>({n:x.n,prompt:x.prompt.replace(/(16:9|9:16) frame/,d.ratio+' frame')}));
   }
-  items=items.filter(x=>!render.findImage(folder,x.n));
+  items=items.map(x=>({...x,tall:d.ratio==='9:16'})).filter(x=>!render.findImage(folder,x.n));
   bridge.start(folder,items);return items.length;
 });
 ipcMain.handle('stop',()=>bridge.stop());

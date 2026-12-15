@@ -20,16 +20,22 @@ jobs:
             for e in onnx onnx.json; do curl -fsSL -o vendor/voices/en_US-$v-medium.$e $base/$v/medium/en_US-$v-medium.$e; done
             curl -fsSL -o vendor/voices/$v-MODEL_CARD.txt $base/$v/medium/MODEL_CARD
           done
-      - name: Check downloadable voices exist
-        shell: bash
-        run: |
-          for v in kristin joe norman; do curl -fsSIL -o /dev/null https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/$v/medium/en_US-$v-medium.onnx; done
       - name: Test the voices
         shell: pwsh
         run: |
           foreach ($v in 'ljspeech') {
             "Hello from Flowship" | .\vendor\piper\piper.exe --model vendor\voices\en_US-$v-medium.onnx --output_file test-$v.wav
             if (!(Test-Path test-$v.wav)) { throw "Voice $v failed" }
+          }
+      - name: Test the downloadable voices with this Piper
+        shell: pwsh
+        run: |
+          $base='https://huggingface.co/rhasspy/piper-voices/resolve/6199368b7e3f2f3b8033a697872ecbad2969f93e/en/en_US'
+          foreach ($v in 'kristin','joe','norman') {
+            curl.exe -fsSL -o "$v.onnx" "$base/$v/medium/en_US-$v-medium.onnx"
+            curl.exe -fsSL -o "$v.onnx.json" "$base/$v/medium/en_US-$v-medium.onnx.json"
+            "Hello from Flowship" | .\vendor\piper\piper.exe --model "$v.onnx" --output_file "dl-$v.wav"
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path "dl-$v.wav")) { throw "Voice $v failed" }
           }
       - run: npm ci
       - name: Build and release
