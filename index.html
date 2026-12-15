@@ -23,6 +23,7 @@ progress{width:100%;accent-color:var(--blue)}
 <aside>
 <label>Shape<select id="ratio"><option value="">As written in script</option><option>16:9</option><option>9:16</option></select></label>
 <label>Captions<select id="captions"><option value="">As written in script</option><option value="simple">On</option><option value="none">Off</option></select></label>
+<label>Voice<select id="voice"><option value="ljspeech">Female 1</option><option value="kristin">Female 2</option><option value="joe">Male 1</option><option value="norman">Male 2</option></select></label>
 <button id="copy">Copy image prompts</button>
 <button id="folder">Choose images folder</button><small id="fname">Name images 1.png, 2.png and so on.</small>
 <button id="portraits" disabled>1. Make character portraits</button>
@@ -79,7 +80,7 @@ $('stop').onclick=async()=>{await api.stop();$('status').textContent='Stopped.'}
 $('addon').onclick=()=>api.addon();
 api.onProgress(p=>{$('bar').hidden=false;$('bar').max=p.total;$('bar').value=p.done;$('status').textContent=`${p.step} (${p.done}/${p.total})`});
 $('make').onclick=async()=>{busy=true;update();$('open').hidden=true;
-  try{out=await api.make({script:$('script').value,ratio:$('ratio').value,captions:$('captions').value,images,music});if(out){$('status').textContent='Video saved.';$('open').hidden=false}}
+  try{out=await api.make({script:$('script').value,ratio:$('ratio').value,captions:$('captions').value,images,music,voice:$('voice').value});if(out){$('status').textContent='Video saved.';$('open').hidden=false}}
   catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}
   busy=false;$('bar').hidden=true;update()};
 $('open').onclick=()=>api.show(out);

@@ -1,11 +1,28 @@
 const fs=require('fs'),path=require('path'),os=require('os'),{execFile}=require('child_process');
 const run=(cmd,args,opt={})=>new Promise((ok,no)=>execFile(cmd,args,{maxBuffer:1e8,...opt},(e,o,err)=>e?no(new Error(String(err||e).slice(-600))):ok(o)));
 const ffmpeg=(process.env.FFMPEG||require('ffmpeg-static')).replace('app.asar','app.asar.unpacked');
+// Voices that are not bundled are downloaded once into the app's data folder
+async function voiceFile(name){
+  const file=`en_US-${name}-medium.onnx`,bundled=path.join(process.resourcesPath,'voices',file);
+  if(fs.existsSync(bundled))return bundled;
+  const dir=path.join(require('electron').app.getPath('userData'),'voices'),local=path.join(dir,file);
+  fs.mkdirSync(dir,{recursive:true});
+  for(const f of [file+'.json',file]){
+    const target=path.join(dir,f);
+    if(fs.existsSync(target))continue;
+    const res=await fetch(`https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/${name}/medium/${f}`);
+    if(!res.ok)throw new Error('Could not download the voice. Check your internet and try again.');
+    fs.writeFileSync(target+'.part',Buffer.from(await res.arrayBuffer()));
+    fs.renameSync(target+'.part',target);
+  }
+  return local;
+}
 // Piper voices: free, offline, bundled with the installer
 async function speak(text,voice,out){
   const root=process.resourcesPath,raw=out+'.raw.wav';
+  const model=await voiceFile(voice);
   await new Promise((ok,no)=>{
-    const p=execFile(path.join(root,'piper','piper.exe'),['--model',path.join(root,'voices',`en_US-${voice}-medium.onnx`),'--output_file',raw,'--length_scale','1.18','--sentence_silence','0.5'],e=>e?no(e):ok());
+    const p=execFile(path.join(root,'piper','piper.exe'),['--model',model,'--output_file',raw,'--length_scale','1.18','--sentence_silence','0.5'],e=>e?no(e):ok());
     p.stdin.end(text+'\n');
   });
   await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-af','apad=pad_dur=0.7','-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
@@ -26,7 +43,7 @@ async function render(d,{images,music,out},progress,tts=speak){
       let t=0,srt='',wavs=[];
       for(const [j,l] of s.lines.entries()){
         const w=path.join(tmp,`l${j}.wav`);
-        await tts(l.text,'ljspeech',w);
+        await tts(l.text,d.voice||'ljspeech',w);
         const len=secs(w);
         srt+=`${j+1}\n${stamp(t)} --> ${stamp(t+len)}\n${l.who==='NARRATOR'?'':l.who+': '}${l.text}\n\n`;
         t+=len;wavs.push(w);
