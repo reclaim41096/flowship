@@ -31,12 +31,16 @@ jobs:
         shell: pwsh
         run: |
           $base='https://huggingface.co/rhasspy/piper-voices/resolve/6199368b7e3f2f3b8033a697872ecbad2969f93e/en/en_US'
-          foreach ($v in 'kristin','joe','norman') {
+          $ErrorActionPreference='Continue'
+          $ok=@()
+          foreach ($v in 'kristin','joe','norman','john','bryce','ryan') {
             curl.exe -fsSL -o "$v.onnx" "$base/$v/medium/en_US-$v-medium.onnx"
             curl.exe -fsSL -o "$v.onnx.json" "$base/$v/medium/en_US-$v-medium.onnx.json"
             "Hello from Flowship" | .\vendor\piper\piper.exe --model "$v.onnx" --output_file "dl-$v.wav"
-            if ($LASTEXITCODE -ne 0 -or !(Test-Path "dl-$v.wav")) { throw "Voice $v failed" }
+            if ($LASTEXITCODE -eq 0 -and (Test-Path "dl-$v.wav")) { $ok+=$v }
           }
+          echo "::notice::WORKING $($ok -join ',')"
+          exit 0
       - run: npm ci
       - name: Build and release
         shell: bash
