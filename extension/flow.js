@@ -1,4 +1,5 @@
-const send=(path,body)=>chrome.runtime.sendMessage({path,body});
+// Never throws: a failed message just means "no answer", so the loop can never get stuck
+const send=(path,body)=>new Promise(r=>{try{chrome.runtime.sendMessage({path,body},x=>{void chrome.runtime.lastError;r(x||{})})}catch(e){r({})}});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // Pictures are told apart by their Flow id, not the full address, which changes with size
 const idOf=s=>{try{return new URL(s).pathname.replace(/=[swh]\d[\w-]*$/,'')}catch(e){return s}};
@@ -60,7 +61,7 @@ async function makeOne(id,item){
     if(!await active(id)){banner('');return mark('')}
     const tile=tiles().find(t=>{const id=idOf(t.src);return !before.has(id)&&!used.has(id)&&t.complete&&t.naturalWidth>0});
     if(!tile)continue;
-    await sleep(3000);
+    await sleep(1500);
     let pic;
     try{pic=await largest(tile.src)}catch(e){continue}
     if(Math.max(pic.w,pic.h)<700||sizes.has(pic.blob.size))continue; // still a preview, or a repeat
@@ -71,18 +72,19 @@ async function makeOne(id,item){
     await send('/image',{id,n:item.n,type:blob.type,data,w,h});
     used.add(idOf(tile.src));sizes.add(blob.size);
     banner(`Flowship: saved picture ${item.n}. Wait for the next prompt.`);
-    await sleep(8000);
+    await sleep(2500);
     return;
   }
   throw new Error(`No image for scene ${item.n}. Check Flow for a limit or a blocked prompt.`);
 }
 setInterval(async()=>{
-  if(busy||document.hidden)return;
+  if(busy)return;
   busy=true;
-  const job=await send('/job');
-  if(job.id){
-    try{for(const item of job.items){if(!await active(job.id))break;await makeOne(job.id,item);await sleep(4000)}}
-    catch(e){banner('');await send('/error',{id:job.id,message:e.message})}
-  }
-  busy=false;
+  try{
+    const job=await send('/job');
+    if(job.id){
+      try{for(const item of job.items){if(!await active(job.id))break;await makeOne(job.id,item);await sleep(1500)}}
+      catch(e){banner('');await send('/error',{id:job.id,message:e.message})}
+    }
+  }catch(e){}finally{busy=false}
 },3000);
