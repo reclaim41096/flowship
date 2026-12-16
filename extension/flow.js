@@ -1,6 +1,15 @@
 const send=(path,body)=>chrome.runtime.sendMessage({path,body});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const images=()=>[...document.querySelectorAll('img.image')].map(i=>i.src);
+// Pictures are told apart by their Flow id, not the full address, which changes with size
+const idOf=s=>{try{return new URL(s).pathname.replace(/=[swh]\d[\w-]*$/,'')}catch(e){return s}};
+const tiles=()=>[...document.querySelectorAll('img.image')].filter(i=>i.src);
+const images=()=>tiles().map(i=>idOf(i.src));
+const used=new Set(),sizes=new Set();
+function banner(text){
+  let b=document.getElementById('flowship-banner');
+  if(!b){b=document.createElement('div');b.id='flowship-banner';b.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#3340e0;color:#fff;font:600 15px Segoe UI,sans-serif;padding:10px 18px;border-radius:12px;box-shadow:0 4px 18px #0008';document.body.appendChild(b)}
+  b.textContent=text;b.style.display=text?'block':'none';
+}
 const active=async id=>(await send('/job')).id===id;
 let busy=false;
 // Attach each saved Flow character: type @ and pick "Name / Character" from the list
@@ -36,6 +45,7 @@ async function makeOne(id,item){
   const box=document.querySelector('div.ProseMirror');
   if(!box)throw new Error('Open a Flow project first.');
   const before=new Set(images());
+  banner(`Flowship: picture ${item.n}. Click the yellow arrow ONCE, then wait.`);
   box.focus();document.execCommand('selectAll');document.execCommand('insertText',false,item.prompt);
   await sleep(800);
   for(const name of item.tags||[]){
@@ -47,15 +57,21 @@ async function makeOne(id,item){
   mark('4px solid #ffd43b');
   for(let i=0;i<300;i++){
     await sleep(2000);
-    if(!await active(id))return mark('');
-    const src=images().find(s=>s&&!before.has(s));
-    if(!src)continue;
-    mark('');
+    if(!await active(id)){banner('');return mark('')}
+    const tile=tiles().find(t=>{const id=idOf(t.src);return !before.has(id)&&!used.has(id)&&t.complete&&t.naturalWidth>0});
+    if(!tile)continue;
     await sleep(3000);
-    const {blob,w,h}=await largest(src);
+    let pic;
+    try{pic=await largest(tile.src)}catch(e){continue}
+    if(Math.max(pic.w,pic.h)<700||sizes.has(pic.blob.size))continue; // still a preview, or a repeat
+    const {blob,w,h}=pic;
     if((h>w)!==item.tall)throw new Error(`Picture ${item.n} came out ${w}x${h}, the wrong shape, so it was not saved. Set ${item.tall?'9:16':'16:9'} in Flow, then make images again.`);
+    mark('');
     const data=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)});
     await send('/image',{id,n:item.n,type:blob.type,data,w,h});
+    used.add(idOf(tile.src));sizes.add(blob.size);
+    banner(`Flowship: saved picture ${item.n}. Wait for the next prompt.`);
+    await sleep(8000);
     return;
   }
   throw new Error(`No image for scene ${item.n}. Check Flow for a limit or a blocked prompt.`);
@@ -66,7 +82,7 @@ setInterval(async()=>{
   const job=await send('/job');
   if(job.id){
     try{for(const item of job.items){if(!await active(job.id))break;await makeOne(job.id,item);await sleep(4000)}}
-    catch(e){await send('/error',{id:job.id,message:e.message})}
+    catch(e){banner('');await send('/error',{id:job.id,message:e.message})}
   }
   busy=false;
 },3000);

@@ -1,13 +1,14 @@
 (function(g){
 function parse(text){
   const d={title:'Untitled',ratio:'16:9',style:'',captions:'simple',characters:{},scenes:[],errors:[]};
-  let s=null,cast=false;
+  let s=null,cast=false;const nums=[];
   text.split(/\r?\n/).forEach((raw,i)=>{
-    const l=raw.trim(); if(!l||l.startsWith('```'))return;
+    const l=raw.replace(/[*#`]/g,'').replace(/^\s*[>\-]\s+/,'').trim(); if(!l)return;
     let m;
     if(/^CHARACTERS:?$/i.test(l)){cast=true;return}
-    if(m=l.match(/^SCENE\s+\d+/i)){s={image:'',motion:'slow zoom in',duration:0,lines:[]};d.scenes.push(s);cast=false;return}
+    if(m=l.match(/^scene\s*[:#.\-\u2013\u2014]?\s*(\d+)/i)){nums.push(+m[1]);s={image:'',motion:'slow zoom in',duration:0,lines:[]};d.scenes.push(s);cast=false;return}
     if(cast&&l.includes('|')){const [n,v,desc='']=l.split('|').map(x=>x.trim());d.characters[n.toUpperCase()]={voice:v.toLowerCase(),desc};return}
+    if(/^scene\b/i.test(l))return d.errors.push(`Line ${i+1} looks like a scene heading but was not understood: ${l.slice(0,40)}`);
     if(!(m=l.match(/^([^:]{1,30}):\s*(.*)$/)))return d.errors.push(`Line ${i+1} is not understood.`);
     const k=m[1].trim().toUpperCase(),v=m[2].trim();
     if(!s){if(['TITLE','RATIO','STYLE','CAPTIONS','TYPE','CAMERA'].includes(k))d[k.toLowerCase()]=v;return}
@@ -16,6 +17,7 @@ function parse(text){
     else{if(k!=='NARRATOR'&&!d.characters[k])d.errors.push(`${k} is not listed under CHARACTERS.`);s.lines.push({who:k,text:v})}
   });
   if(!d.scenes.length)d.errors.push('Add at least one SCENE.');
+  nums.forEach((n,i)=>{if(i&&n!==nums[i-1]+1)d.errors.push(`Scene numbers jump from ${nums[i-1]} to ${n}. A scene may be missing or duplicated.`)});
   d.scenes.forEach((x,i)=>{if(!x.image)d.errors.push(`Scene ${i+1} needs an IMAGE line.`)});
   const looks={
     film:'Shot on ARRI Alexa 65 with Panavision large-format prime lens, 50mm, 8K, natural film grain, high dynamic range, restrained colour palette, cinema-grade cinematography',
