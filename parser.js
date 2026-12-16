@@ -8,6 +8,7 @@ function parse(text){
     if(/^CHARACTERS:?$/i.test(l)){cast=true;return}
     if(m=l.match(/^scene\s*[:#.\-\u2013\u2014]?\s*(\d+)/i)){nums.push(+m[1]);s={image:'',motion:'slow zoom in',duration:0,lines:[]};d.scenes.push(s);cast=false;return}
     if(cast&&l.includes('|')){const [n,v,desc='']=l.split('|').map(x=>x.trim());d.characters[n.toUpperCase()]={voice:v.toLowerCase(),desc};return}
+    if(/^(part|chapter|act|section|episode|segment)\s+\w+\s*[:\-\u2013\u2014]/i.test(l)||/^(part|chapter|act|section|episode|segment)\s+(\w+)\s*$/i.test(l))return; // section labels are not spoken
     if(/^scene\b/i.test(l))return d.errors.push(`Line ${i+1} looks like a scene heading but was not understood: ${l.slice(0,40)}`);
     if(!(m=l.match(/^([^:]{1,30}):\s*(.*)$/)))return d.errors.push(`Line ${i+1} is not understood.`);
     const k=m[1].trim().toUpperCase(),v=m[2].trim();
