@@ -15,7 +15,10 @@ button:disabled{opacity:.45;cursor:default}
 small{overflow-wrap:anywhere}
 footer{grid-column:1/-1;background:var(--ink);color:#fff;border-radius:16px;padding:14px;min-width:0}
 #strip{display:flex;gap:10px;overflow:auto;margin-top:8px}
-.f{flex:0 0 170px;height:96px;overflow:hidden;border-radius:8px;background:var(--blue);border-top:6px dotted var(--sun);padding:6px 10px;font-size:13px}
+.f{position:relative;cursor:default;flex:0 0 190px;height:108px;overflow:hidden;border-radius:8px;background:var(--blue);border-top:6px dotted var(--sun);padding:6px 10px;font-size:13px}
+.f img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:pointer}
+.f b{position:absolute;left:6px;bottom:6px;background:#000a;border-radius:6px;padding:0 7px;font-size:13px}
+.f.ok{border-top-color:#4ade80;padding:0}
 progress{width:100%;accent-color:var(--blue)}
 </style>
 <header><h1>Flowship</h1><button id="sample">Try a sample script</button></header>
@@ -38,17 +41,21 @@ progress{width:100%;accent-color:var(--blue)}
 <footer><div id="info">Your scenes will appear here.</div><div id="strip"></div></footer>
 <script src="parser.js"></script>
 <script>
-const $=id=>document.getElementById(id);let images='',music='',out='',d=parseScript(''),busy=false;
+const $=id=>document.getElementById(id);let thumbs={},images='',music='',out='',d=parseScript(''),busy=false;
 function update(){
   d=parseScript($('script').value);
   const has=$('script').value.trim();
   $('info').textContent=!has?'Your scenes will appear here.':d.errors[0]||`${d.scenes.length} scenes, about ${Math.floor(d.seconds/60)} min ${d.seconds%60} sec`;
-  $('strip').replaceChildren(...d.scenes.map((s,i)=>{const e=document.createElement('div');e.className='f';e.textContent=`${i+1}. ${s.image}`;return e}));
+  $('strip').replaceChildren(...d.scenes.map((s,i)=>{
+    const e=document.createElement('div'),t=thumbs[i+1];e.className='f';
+    if(t){e.classList.add('ok');e.title='Click to open';e.innerHTML=`<img alt=""><b>${i+1}</b>`;e.firstChild.src=t.url;e.onclick=()=>api.openimg(t.file)}
+    else e.textContent=`${i+1}. ${s.image}`;
+    return e}));
   $('portraits').disabled=!images||!has||d.errors.length>0||!d.portraits.length;
   $('flow').disabled=!images||!has||d.errors.length>0;
   $('make').disabled=busy||!images||!has||d.errors.length>0;
 }
-$('script').oninput=update;
+$('script').oninput=()=>{update();clearTimeout(window.tt);window.tt=setTimeout(loadThumbs,600)};
 $('sample').onclick=()=>{$('script').value=`TITLE: The Last Bus
 TYPE: film
 RATIO: 9:16
@@ -71,14 +78,15 @@ LIGHT: warm lamp from above, cool phone glow
 MOTION: slow zoom out
 NARRATOR: He was not coming.`;update()};
 $('copy').onclick=async()=>{await api.copy(d.prompts.map((p,i)=>`${i+1}. ${p}`).join('\n\n'));$('status').textContent=`Copied ${d.prompts.length} prompts.`};
-$('folder').onclick=async()=>{images=await api.pick('folder');$('fname').textContent=images;update()};
+const loadThumbs=async()=>{if(images){thumbs=await api.thumbs({images,count:d.scenes.length});update()}};
+$('folder').onclick=async()=>{images=await api.pick('folder');$('fname').textContent=images;update();loadThumbs()};
 $('music').onclick=async()=>{music=await api.pick('music');$('mname').textContent=music};
 const make=async portraits=>{try{const n=await api.flow({portraits,script:$('script').value,ratio:$('ratio').value,images});$('status').textContent=n?portraits?`${n} portraits: click the arrow for each. Then save each person in Flow as a Character.`:`${n} images. Check the character is attached, then click the outlined arrow.`:'This folder already has all the images.'}catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}};
 $('portraits').onclick=()=>make(true);
 $('flow').onclick=()=>make(false);
 $('stop').onclick=async()=>{await api.stop();$('status').textContent='Stopped.'};
 $('addon').onclick=()=>api.addon();
-api.onProgress(p=>{$('bar').hidden=false;$('bar').max=p.total;$('bar').value=p.done;$('status').textContent=`${p.step} (${p.done}/${p.total})`});
+api.onProgress(p=>{if(/Saved|All images/.test(p.step))loadThumbs();$('bar').hidden=false;$('bar').max=p.total;$('bar').value=p.done;$('status').textContent=`${p.step} (${p.done}/${p.total})`});
 $('make').onclick=async()=>{busy=true;update();$('open').hidden=true;
   try{out=await api.make({script:$('script').value,ratio:$('ratio').value,captions:$('captions').value,images,music,voice:$('voice').value});if(out){$('status').textContent='Video saved.';$('open').hidden=false}}
   catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}

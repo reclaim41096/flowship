@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,dialog,shell,clipboard}=require('electron'),path=require('path');
+const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,nativeImage}=require('electron'),path=require('path');
 const parse=require('./parser'),render=require('./render');
 const bridge=require('./bridge');
 let win;
@@ -39,3 +39,18 @@ function checkForUpdate(){
   });
   autoUpdater.checkForUpdates().catch(()=>{});
 }
+// Small previews of the pictures already in the folder (cached so reopening is quick)
+const thumbCache=new Map();
+ipcMain.handle('thumbs',(_,{images,count})=>{
+  const out={};
+  for(let n=1;n<=count;n++){
+    const f=render.findImage(images,n);if(!f)continue;
+    try{
+      const key=f+require('fs').statSync(f).mtimeMs;
+      if(!thumbCache.has(key))thumbCache.set(key,nativeImage.createFromPath(f).resize({width:420,quality:'good'}).toDataURL());
+      out[n]={url:thumbCache.get(key),file:f};
+    }catch(e){}
+  }
+  return out;
+});
+ipcMain.handle('openimg',(_,f)=>shell.openPath(f));

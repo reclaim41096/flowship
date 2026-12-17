@@ -17,8 +17,8 @@ async function voiceFile(name){
   }
   return local;
 }
-// Less nasal and less metallic: more body, less 1 kHz honk, softer highs
-const WARM='highpass=f=70,equalizer=f=200:t=q:w=1:g=3,equalizer=f=1100:t=q:w=1.4:g=-3,equalizer=f=5500:t=q:w=1:g=-3,lowpass=f=9500';
+// Clear and loud: trim mud, lift the 3 kHz speech range, then compress so quiet words come up
+const WARM='highpass=f=80,equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3000:t=q:w=1:g=4,equalizer=f=7000:t=q:w=1.5:g=2,acompressor=threshold=0.063:ratio=3:attack=5:release=80:makeup=3';
 // Piper voices: free, offline, bundled with the installer
 async function speak(text,voice,out){
   const root=process.resourcesPath,raw=out+'.raw.wav';
@@ -57,9 +57,9 @@ async function render(d,{images,music,out},progress,tts=speak){
       const m=s.motion,p=`on/${frames}`,mid='iw/2-(iw/zoom/2)';
       const z=m.includes('out')?`1.35-0.35*${p}`:m.includes('pan')?'1.35':`1+0.35*${p}`;
       const x=m.includes('left')?`(iw-iw/zoom)*(1-${p})`:m.includes('right')?`(iw-iw/zoom)*${p}`:mid;
-      let vf=`scale=${W*2}:${H*2}:force_original_aspect_ratio=increase,crop=${W*2}:${H*2},zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=30`;
+      let vf=`scale=${W*2}:${H*2}:flags=lanczos:force_original_aspect_ratio=increase,crop=${W*2}:${H*2},zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=30,unsharp=5:5:0.5:5:5:0.0`;
       if(srt&&!/^(none|no|off)/i.test(d.captions)){fs.writeFileSync(path.join(tmp,'c.srt'),srt);vf+=`,subtitles=c.srt:force_style='Fontname=Arial,Fontsize=${u(H>W?52:40)},Bold=1,Outline=1.2,Shadow=0,Alignment=2,MarginV=${u(H*0.05)},MarginL=${u(W*0.1)},MarginR=${u(W*0.1)}'`}
-      await f(['-i',findImage(images,i+1),...audio,'-vf',vf,'-af','apad','-t',String(length),'-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-c:a','aac','-ar','44100',`s${i}.mp4`]);
+      await f(['-i',findImage(images,i+1),...audio,'-vf',vf,'-af','apad','-t',String(length),'-c:v','libx264','-preset','medium','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-ar','44100',`s${i}.mp4`]);
       clips.push(`file 's${i}.mp4'`);
     }
     progress({done:d.scenes.length,total:d.scenes.length,step:'Joining scenes'});
@@ -68,7 +68,7 @@ async function render(d,{images,music,out},progress,tts=speak){
     if(music)await f(['-i','joined.mp4','-stream_loop','-1','-i',music,'-filter_complex','[1:a]volume=0.12[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]','-map','0:v','-map','[a]','-c:v','copy','-c:a','aac','mixed.mp4']);
     else fs.copyFileSync(path.join(tmp,'joined.mp4'),path.join(tmp,'mixed.mp4'));
     // Final pass: bring the voice up to normal video loudness
-    await f(['-i','mixed.mp4','-c:v','copy','-af','loudnorm=I=-14:TP=-1.5:LRA=11','-c:a','aac','-b:a','192k',out]);
+    await f(['-i','mixed.mp4','-c:v','copy','-af','loudnorm=I=-13:TP=-1.5:LRA=9','-c:a','aac','-b:a','192k',out]);
   }finally{fs.rmSync(tmp,{recursive:true,force:true})}
 }
 module.exports=render;render.findImage=findImage;
