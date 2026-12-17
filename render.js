@@ -19,23 +19,29 @@ async function voiceFile(name){
 }
 // Clear and loud: trim mud, lift the 3 kHz speech range, then compress so quiet words come up
 const WARM='highpass=f=80,equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3000:t=q:w=1:g=4,equalizer=f=7000:t=q:w=1.5:g=2,acompressor=threshold=0.063:ratio=3:attack=5:release=80:makeup=3';
+// Male 1: about 7% higher at the same speed, with less boom in the low end
+const LIGHT='aresample=44100,asetrate=47187,aresample=44100,atempo=0.93458,highpass=f=110,equalizer=f=200:t=q:w=1:g=-3,';
 // Piper voices: free, offline, bundled with the installer
 async function speak(text,voice,out){
   const root=process.resourcesPath,raw=out+'.raw.wav';
   const deep=voice==='joe-deep',model=await voiceFile(deep?'joe':voice);
   await new Promise((ok,no)=>{
-    const p=execFile(path.join(root,'piper','piper.exe'),['--model',model,'--output_file',raw,'--length_scale','1.08','--noise_scale','0.9','--noise_w','1.0','--sentence_silence','0.5'],e=>e?no(e):ok());
+    const p=execFile(path.join(root,'piper','piper.exe'),['--model',model,'--output_file',raw,'--length_scale','0.95','--noise_scale','0.9','--noise_w','1.0','--sentence_silence','0.3'],e=>e?no(e):ok());
     p.stdin.end(text+'\n');
   });
-  await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-af',(deep?'aresample=44100,asetrate=39690,aresample=44100,atempo=1.1111,':'')+WARM+',apad=pad_dur=0.7','-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
+  await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-af',(deep?'aresample=44100,asetrate=39690,aresample=44100,atempo=1.1111,':voice==='joe'?LIGHT:'')+WARM+',apad=pad_dur=0.25','-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
 }
 const secs=f=>(fs.statSync(f).size-44)/176400;
 const stamp=t=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',');
+// Caption look for each shape. size = line height in pixels; side and bottom = empty space, as a share of the frame.
+// Tall videos sit higher because TikTok, Reels and Shorts cover the bottom with their own buttons.
+const CAPTIONS={'9:16':{size:52,side:0.12,bottom:0.18},'16:9':{size:66,side:0.16,bottom:0.06}};
 const findImage=(dir,n)=>['png','jpg','jpeg','webp'].map(x=>path.join(dir,`${n}.${x}`)).find(fs.existsSync);
 async function render(d,{images,music,out},progress,tts=speak){
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'flowship-'));
   const u=px=>Math.round(px*288/H*10)/10; // caption sizes are in a 288-high scale
   const [W,H]=d.ratio==='9:16'?[1080,1920]:[1920,1080];
+  const cap=CAPTIONS[H>W?'9:16':'16:9'],side=Math.round(cap.side*384); // side margins are in a 384-wide scale
   const missing=d.scenes.map((_,i)=>i+1).filter(n=>!findImage(images,n));
   if(missing.length)throw new Error('Missing images for scenes: '+missing.join(', '));
   const f=(args)=>run(ffmpeg,['-y','-loglevel','error',...args],{cwd:tmp});
@@ -58,7 +64,7 @@ async function render(d,{images,music,out},progress,tts=speak){
       const z=m.includes('out')?`1.35-0.35*${p}`:m.includes('pan')?'1.35':`1+0.35*${p}`;
       const x=m.includes('left')?`(iw-iw/zoom)*(1-${p})`:m.includes('right')?`(iw-iw/zoom)*${p}`:mid;
       let vf=`scale=${W*2}:${H*2}:flags=lanczos:force_original_aspect_ratio=increase,crop=${W*2}:${H*2},zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=30,unsharp=5:5:0.5:5:5:0.0`;
-      if(srt&&!/^(none|no|off)/i.test(d.captions)){fs.writeFileSync(path.join(tmp,'c.srt'),srt);vf+=`,subtitles=c.srt:force_style='Fontname=Arial,Fontsize=${u(H>W?52:40)},Bold=1,Outline=1.2,Shadow=0,Alignment=2,MarginV=${u(H*0.05)},MarginL=${u(W*0.1)},MarginR=${u(W*0.1)}'`}
+      if(srt&&!/^(none|no|off)/i.test(d.captions)){fs.writeFileSync(path.join(tmp,'c.srt'),srt);vf+=`,subtitles=c.srt:force_style='Fontname=Arial,Fontsize=${u(cap.size)},Bold=1,Outline=1.2,Shadow=0,Alignment=2,MarginV=${u(H*cap.bottom)},MarginL=${side},MarginR=${side}'`}
       await f(['-i',findImage(images,i+1),...audio,'-vf',vf,'-af','apad','-t',String(length),'-c:v','libx264','-preset','medium','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-ar','44100',`s${i}.mp4`]);
       clips.push(`file 's${i}.mp4'`);
     }
