@@ -1,10 +1,10 @@
 const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,nativeImage}=require('electron'),path=require('path');
 const parse=require('./parser'),render=require('./render');
-const bridge=require('./bridge');
+const bridge=require('./bridge'),addMusic=require('./music');
 let win;
 app.whenReady().then(()=>{win=new BrowserWindow({width:1240,height:800,minWidth:900,minHeight:620,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js')}});win.loadFile('index.html');win.on('page-title-updated',e=>{e.preventDefault();win.setTitle('Flowship '+app.getVersion())});checkForUpdate();bridge.listen(p=>win.webContents.send('progress',p))});
 app.on('window-all-closed',()=>app.quit());
-ipcMain.handle('pick',async(_,kind)=>{const r=await dialog.showOpenDialog(win,kind==='folder'?{properties:['openDirectory']}:{properties:['openFile'],filters:[{name:'Music',extensions:['mp3','wav','m4a']}]});return r.filePaths[0]||''});
+ipcMain.handle('pick',async(_,kind)=>{const r=await dialog.showOpenDialog(win,kind==='folder'?{properties:['openDirectory']}:kind==='video'?{properties:['openFile'],filters:[{name:'Video',extensions:['mp4','mov','mkv','m4v']}]}:{properties:['openFile'],filters:[{name:'Music',extensions:['mp3','wav','m4a']}]});return r.filePaths[0]||''});
 ipcMain.handle('copy',(_,t)=>clipboard.writeText(t));
 ipcMain.handle('show',(_,f)=>shell.showItemInFolder(f));
 ipcMain.handle('make',async(_,{script,ratio,captions,images,music,voice})=>{
@@ -54,3 +54,5 @@ ipcMain.handle('thumbs',(_,{images,count})=>{
   return out;
 });
 ipcMain.handle('openimg',(_,f)=>shell.openPath(f));
+// Music under a finished video: loops the track, keeps the picture exactly as it is
+ipcMain.handle('addmusic',(_,o)=>addMusic(o,p=>win.webContents.send('musicprogress',p)));
