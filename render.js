@@ -32,10 +32,21 @@ async function speak(text,voice,out){
   await run(ffmpeg,['-y','-loglevel','error','-i',raw,'-af',(deep?'aresample=44100,asetrate=39690,aresample=44100,atempo=1.1111,':voice==='joe'?LIGHT:'')+WARM+',apad=pad_dur=0.25','-ar','44100','-ac','2','-map_metadata','-1','-fflags','+bitexact',out]);
 }
 const secs=f=>(fs.statSync(f).size-44)/176400;
+// Split a narration line into short caption pieces (about 7 words, breaking at sentence ends and commas)
+function pieces(text){
+  const words=text.trim().split(/\s+/),out=[];let cur=[];
+  for(const w of words){
+    cur.push(w);
+    const end=/[.!?]$/.test(w),comma=/[,;:]$/.test(w);
+    if(end||cur.length>=7||(comma&&cur.length>=4)){out.push(cur.join(' '));cur=[]}
+  }
+  if(cur.length){if(cur.length<3&&out.length)out[out.length-1]+=' '+cur.join(' ');else out.push(cur.join(' '))}
+  return out;
+}
 const stamp=t=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',');
 // Caption look for each shape. size = line height in pixels; side and bottom = empty space, as a share of the frame.
 // Tall videos sit higher because TikTok, Reels and Shorts cover the bottom with their own buttons.
-const CAPTIONS={'9:16':{size:52,side:0.12,bottom:0.18},'16:9':{size:66,side:0.16,bottom:0.06}};
+const CAPTIONS={'9:16':{size:52,side:0.12,bottom:0.18},'16:9':{size:40,side:0.10,bottom:0.05}};
 const findImage=(dir,n)=>['png','jpg','jpeg','webp'].map(x=>path.join(dir,`${n}.${x}`)).find(fs.existsSync);
 async function render(d,{images,music,out},progress,tts=speak){
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'flowship-'));
@@ -49,12 +60,13 @@ async function render(d,{images,music,out},progress,tts=speak){
     const clips=[];
     for(const [i,s] of d.scenes.entries()){
       progress({done:i,total:d.scenes.length,step:`Building scene ${i+1}`});
-      let t=0,srt='',wavs=[];
+      let t=0,srt='',wavs=[],cn=0;
       for(const [j,l] of s.lines.entries()){
         const w=path.join(tmp,`l${j}.wav`);
         await tts(l.text,d.voice||'ljspeech',w);
         const len=secs(w);
-        srt+=`${j+1}\n${stamp(t)} --> ${stamp(t+len)}\n${l.who==='NARRATOR'?'':l.who+': '}${l.text}\n\n`;
+        {const ps=pieces(l.text),total=ps.reduce((n,p)=>n+p.length,0),speech=Math.max(0.5,len-0.25);let ct=t;
+          for(const p of ps){const dur=speech*p.length/total;srt+=`${++cn}\n${stamp(ct)} --> ${stamp(ct+dur)}\n${l.who==='NARRATOR'?'':l.who+': '}${p}\n\n`;ct+=dur}}
         t+=len;wavs.push(w);
       }
       const length=Math.max(t+0.3,s.duration,2),frames=Math.ceil(length*30);
