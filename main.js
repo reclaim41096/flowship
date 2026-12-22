@@ -70,10 +70,15 @@ ipcMain.handle('savekey',(_,key)=>{
   writeSettings(s);return !!key;
 });
 // Shorts: find the best parts, then build each one as a 9:16 video
+// A plain text log of what happened when Gemini was asked, so problems can be checked
+const logFile=()=>path.join(app.getPath('userData'),'shorts-log.txt');
+const log=t=>{try{const f=logFile(),fs=require('fs');if(fs.existsSync(f)&&fs.statSync(f).size>200000)fs.writeFileSync(f,'');fs.appendFileSync(f,`${new Date().toISOString()}  ${t}\n`)}catch(e){}};
 ipcMain.handle('findshorts',(_,{script,count})=>{
   const d=parse(script);if(d.errors.length)throw new Error(d.errors[0]);
-  return shorts.pick(d,{count,key:getKey(),model:readSettings().model,remember:m=>{const s=readSettings();s.model=m;writeSettings(s)}});
+  log(`--- Flowship ${app.getVersion()}: finding Shorts for "${d.title}"`);
+  return shorts.pick(d,{count,key:getKey(),model:readSettings().model,log,remember:m=>{const s=readSettings();s.model=m;writeSettings(s)}});
 });
+ipcMain.handle('shortslog',()=>{const f=logFile();if(!require('fs').existsSync(f))require('fs').writeFileSync(f,'');return shell.openPath(f)});
 ipcMain.handle('makeshorts',(_,{script,parts,images,music,voice,captions,fit})=>{
   const d=parse(script);d.voice=voice;if(captions)d.captions=captions;
   if(d.errors.length)throw new Error(d.errors[0]);

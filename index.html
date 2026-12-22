@@ -106,7 +106,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 <button type="button" id="shfind">Find the best parts</button>
 <div id="shlist"></div>
 <progress id="shbar" value="0" hidden></progress><div id="shstatus" role="status"></div>
-<div class="row"><button type="button" id="shshow" hidden>Show Shorts</button><button value="close" id="shclose">Close</button><button type="button" id="shgo" disabled>Make Shorts</button></div>
+<div class="row"><button type="button" class="quiet" id="shlog">Open log</button><button type="button" id="shshow" hidden>Show Shorts</button><button value="close" id="shclose">Close</button><button type="button" id="shgo" disabled>Make Shorts</button></div>
 </form></dialog>
 <footer><div id="strip"></div><div id="info">Your scenes will appear here.</div></footer>
 <script src="parser.js"></script>
@@ -188,7 +188,7 @@ $('shorts').onclick=()=>{sh.parts=[];$('shlist').replaceChildren();$('shstatus')
 $('shbox').oncancel=e=>{if(sh.busy)e.preventDefault()};
 $('shkeysave').onclick=async()=>{const k=$('shkeyin').value.trim();if(!k)return;await api.savekey(k);$('shkeyin').value='';shKeyInfo()};
 $('shkeydel').onclick=async()=>{await api.savekey('');shKeyInfo()};
-$('shfind').onclick=async()=>{sh.busy=true;shCheck();$('shstatus').textContent='Reading the script...';$('shlist').replaceChildren();
+$('shfind').onclick=async()=>{sh.busy=true;shCheck();$('shstatus').textContent='Asking Gemini to read the script. This can take a minute or two...';$('shlist').replaceChildren();
   try{const r=await api.findshorts({script:$('script').value,count:+$('shcount').value});sh.parts=r.parts;
     $('shlist').replaceChildren(...r.parts.map((p,i)=>{const l=document.createElement('label'),c=document.createElement('input'),t=document.createElement('span');
       c.type='checkbox';c.checked=true;c.onchange=shCheck;c.dataset.i=i;
@@ -206,4 +206,5 @@ $('shgo').onclick=async()=>{const parts=[...document.querySelectorAll('#shlist i
   catch(e){$('shstatus').textContent=e.message.replace(/^.*Error: /,'')}
   sh.busy=false;busy=false;$('shbar').hidden=true;update();shCheck()};
 $('shshow').onclick=()=>api.show(sh.out[0]);
+$('shlog').onclick=()=>api.shortslog();
 </script>

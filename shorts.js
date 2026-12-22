@@ -68,28 +68,28 @@ function byRules(d,count,min=20,max=58){
 
 // ---------- Gemini ----------
 const API='https://generativelanguage.googleapis.com/v1beta';
-async function call(url,key,body){
-  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45000);
+async function call(url,key,body,wait=60000){
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),wait);
   try{
     const r=await fetch(url,{method:body?'POST':'GET',headers:{'x-goog-api-key':key,'content-type':'application/json'},body:body&&JSON.stringify(body),signal:ctl.signal});
     const j=await r.json().catch(()=>({}));
     if(!r.ok){const e=new Error(j.error?.message||`Gemini answered ${r.status}`);e.status=r.status;throw e}
     return j;
-  }finally{clearTimeout(timer)}
+  }catch(e){if(e.name==='AbortError'){const t=new Error(`no answer after ${wait/1000} seconds`);t.timeout=true;throw t}throw e}
+  finally{clearTimeout(timer)}
 }
-// Finds a working Flash model from the account's own list, newest first
-async function findModel(key){
-  const j=await call(`${API}/models?pageSize=200`,key);
+// Flash models on this key, fastest kinds first (Lite, then normal Flash), newest first
+async function listModels(key){
+  const j=await call(`${API}/models?pageSize=200`,key,null,20000);
   const ok=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace(/^models\//,''))
-    .filter(n=>/flash/.test(n)&&!/image|tts|live|audio|embed|transcribe|translate|omni/.test(n));
-  const stable=ok.filter(n=>!/preview|exp/.test(n));
-  const pick=(stable.length?stable:ok).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}));
-  if(!pick.length)throw new Error('No Gemini Flash model is available on this key.');
-  return pick.find(n=>!/lite/.test(n))||pick[0];
+    .filter(n=>/flash/.test(n)&&!/image|tts|live|audio|embed|transcribe|translate|omni|thinking/.test(n));
+  const rank=n=>(/preview|exp/.test(n)?2:0)+(/lite/.test(n)?0:1);
+  return ok.sort((a,b)=>rank(a)-rank(b)||b.localeCompare(a,undefined,{numeric:true}));
 }
 
 function prompt(d,count,min,max){
-  const scenes=d.scenes.map((s,i)=>`SCENE ${i+1} (about ${Math.round(sceneSeconds(s))} sec)${isHost(s)?' [host line, do not use]':''}\nPICTURE: ${s.image}\nVOICE: ${s.lines.map(l=>l.text).join(' ')}`).join('\n\n');
+  // Short picture notes keep the request small, so the answer comes back faster
+  const scenes=d.scenes.map((s,i)=>`SCENE ${i+1} (${Math.round(sceneSeconds(s))} sec)${isHost(s)?' [host line, do not use]':''}: ${s.lines.map(l=>l.text).join(' ')}`).join('\n');
   return `You pick the best parts of a YouTube video script to turn into YouTube Shorts.
 
 Video title: ${d.title}
@@ -110,47 +110,75 @@ For each part also write a short, curious Shorts title of 3 to 8 simple words, a
 Answer with JSON only, in this shape:
 [{"start":1,"end":5,"title":"...","reason":"..."}]
 
-THE SCRIPT:
-
+THE SCRIPT (one line per scene):
 ${scenes}`;
 }
 
-async function byGemini(d,count,{key,model},min=20,max=58,remember=()=>{}){
-  const body={contents:[{role:'user',parts:[{text:prompt(d,count,min,max)}]}],generationConfig:{temperature:0.4,responseMimeType:'application/json'}};
-  let use=model||'gemini-flash-latest',j;
-  try{j=await call(`${API}/models/${use}:generateContent`,key,body)}
-  catch(e){
-    if(e.status===401||e.status===403)throw new Error('The Gemini key was not accepted. Check it in Settings.');
-    if(e.name==='AbortError'||e.status===429||e.status>=500)throw e;
-    use=await findModel(key);remember(use); // the model name has changed or is not on this key
-    j=await call(`${API}/models/${use}:generateContent`,key,body);
+async function byGemini(d,count,{key,model},min=20,max=58,remember=()=>{},log=()=>{}){
+  const text0=prompt(d,count,min,max);
+  const base={contents:[{role:'user',parts:[{text:text0}]}],generationConfig:{temperature:0.4,responseMimeType:'application/json'}};
+  // Ask for little "thinking": this is a quick job, and long thinking is what makes Gemini slow
+  const quick={...base,generationConfig:{...base.generationConfig,thinkingConfig:{thinkingBudget:0}}};
+  const tried=new Set(),started=Date.now();let listed=false,last;
+  let queue=[model,'gemini-flash-lite-latest','gemini-flash-latest'].filter(Boolean);
+  log(`Asking Gemini. Script has ${d.scenes.length} scenes, request is ${text0.length} characters.`);
+  while(true){
+    if(!queue.length&&!listed){
+      listed=true;
+      try{queue=(await listModels(key)).filter(m=>!tried.has(m)).slice(0,3);log('Models on this key to try: '+(queue.join(', ')||'none'))}
+      catch(e){log('Could not list models: '+e.message);if(e.status===401||e.status===403)throw new Error('The Gemini key was not accepted. Check the key you saved.')}
+    }
+    const use=queue.shift();
+    if(!use)throw last||new Error('No Gemini model answered.');
+    if(tried.has(use))continue;tried.add(use);
+    if(Date.now()-started>150000)throw new Error('Gemini was too slow to answer.');
+    let j;
+    for(const body of [quick,base]){
+      const t=Date.now();
+      try{j=await call(`${API}/models/${use}:generateContent`,key,body);log(`${use}: answered in ${((Date.now()-t)/1000).toFixed(1)} sec`);break}
+      catch(e){
+        log(`${use}: ${e.status?'error '+e.status+': ':''}${e.message} (after ${((Date.now()-t)/1000).toFixed(1)} sec)`);
+        last=e;
+        if(e.status===401||e.status===403)throw new Error('The Gemini key was not accepted. Check the key you saved.');
+        if(e.status===429)throw new Error('Your Gemini free limit is used up for now. Try again later.');
+        if(e.status===400&&body===quick&&/thinking/i.test(e.message))continue; // this model does not take the thinking setting
+        break; // try the next model
+      }
+    }
+    if(!j)continue;
+    if(use!==model)remember(use);
+    const text=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+    let list;
+    try{list=JSON.parse(text.replace(/^\s*```(json)?|```\s*$/g,'').trim())}catch(e){log(`${use}: answer could not be read: ${text.slice(0,200)}`);last=new Error('Gemini sent an answer that could not be read.');continue}
+    if(!Array.isArray(list))list=list.parts||list.shorts||[];
+    // Keep only parts that follow the rules, measured by Flowship itself
+    const n=d.scenes.length,good=[];
+    for(const p of list){
+      const a=Math.round(+p.start),b=Math.round(+p.end);
+      if(!(a>=1&&b>=a&&b<=n))continue;
+      const sc=d.scenes.slice(a-1,b);
+      if(sc.some(isHost))continue;
+      const seconds=Math.round(sc.reduce((t,s)=>t+sceneSeconds(s),0));
+      if(seconds<min-5||seconds>max+5)continue;
+      if(good.some(g=>a<=g.end&&b>=g.start))continue;
+      good.push({start:a,end:b,seconds,title:String(p.title||'').slice(0,80),reason:String(p.reason||'').slice(0,200),source:'picked by Gemini, '+use});
+    }
+    log(`${use}: suggested ${list.length} parts, ${good.length} fit the rules`);
+    return good.slice(0,count);
   }
-  const text=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
-  let list;
-  try{list=JSON.parse(text.replace(/^```(json)?|```$/g,'').trim())}catch(e){throw new Error('Gemini sent an answer that could not be read.')}
-  if(!Array.isArray(list))list=list.parts||list.shorts||[];
-  // Keep only parts that follow the rules, measured by Flowship itself
-  const n=d.scenes.length,good=[];
-  for(const p of list){
-    const a=Math.round(+p.start),b=Math.round(+p.end);
-    if(!(a>=1&&b>=a&&b<=n))continue;
-    const sc=d.scenes.slice(a-1,b);
-    if(sc.some(isHost))continue;
-    const seconds=Math.round(sc.reduce((t,s)=>t+sceneSeconds(s),0));
-    if(seconds<min-5||seconds>max+5)continue;
-    if(good.some(g=>a<=g.end&&b>=g.start))continue;
-    good.push({start:a,end:b,seconds,title:String(p.title||'').slice(0,80),reason:String(p.reason||'').slice(0,200),source:'picked by Gemini, '+use});
-  }
-  return good.slice(0,count);
 }
 
 // AI first, rules as the backup, and rules to fill any gap
-async function pick(d,{count=3,key,model,remember}={}){
+async function pick(d,{count=3,key,model,remember,log=()=>{}}={}){
   count=Math.max(1,Math.min(5,count|0));
   let parts=[],note='';
   if(key){
-    try{parts=await byGemini(d,count,{key,model},20,58,remember)}
-    catch(e){note=e.name==='AbortError'?'Gemini took too long, so the built-in rules were used.':e.message.includes('fetch failed')?'No internet, so the built-in rules were used.':e.message+' The built-in rules were used.'}
+    try{parts=await byGemini(d,count,{key,model},20,58,remember,log)}
+    catch(e){
+      log('Gemini failed: '+e.message+(e.cause?' ('+(e.cause.code||e.cause.message)+')':''));
+      note=e.timeout?'Gemini took too long, so the built-in rules were used.':/fetch failed|ENOTFOUND|ECONN|ETIMEDOUT/.test(e.message+(e.cause?.code||''))?'Could not reach Gemini (check the internet), so the built-in rules were used.':e.message+' The built-in rules were used.';
+      note+=' Open the log to see what happened.';
+    }
   }else note='No Gemini key saved, so the built-in rules were used.';
   if(parts.length<count)for(const r of byRules(d,count*3)){
     if(parts.length>=count)break;
