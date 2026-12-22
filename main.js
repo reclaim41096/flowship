@@ -1,6 +1,6 @@
-const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,nativeImage}=require('electron'),path=require('path');
+const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,nativeImage,safeStorage}=require('electron'),path=require('path');
 const parse=require('./parser'),render=require('./render');
-const bridge=require('./bridge'),addMusic=require('./music');
+const bridge=require('./bridge'),addMusic=require('./music'),shorts=require('./shorts');
 let win;
 app.whenReady().then(()=>{win=new BrowserWindow({width:1240,height:800,minWidth:900,minHeight:620,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js')}});win.loadFile('index.html');win.on('page-title-updated',e=>{e.preventDefault();win.setTitle('Flowship '+app.getVersion())});checkForUpdate();bridge.listen(p=>win.webContents.send('progress',p))});
 app.on('window-all-closed',()=>app.quit());
@@ -56,3 +56,26 @@ ipcMain.handle('thumbs',(_,{images,count})=>{
 ipcMain.handle('openimg',(_,f)=>shell.openPath(f));
 // Music under a finished video: loops the track, keeps the picture exactly as it is
 ipcMain.handle('addmusic',(_,o)=>addMusic(o,p=>win.webContents.send('musicprogress',p)));
+// Settings saved on this PC only (the Gemini key is encrypted with the Windows account when possible)
+const settingsFile=()=>path.join(app.getPath('userData'),'settings.json');
+const readSettings=()=>{try{return JSON.parse(require('fs').readFileSync(settingsFile(),'utf8'))}catch(e){return {}}};
+const writeSettings=s=>require('fs').writeFileSync(settingsFile(),JSON.stringify(s));
+const getKey=()=>{const s=readSettings();if(!s.key)return '';try{return s.enc?safeStorage.decryptString(Buffer.from(s.key,'base64')):s.key}catch(e){return ''}};
+ipcMain.handle('settings',()=>({hasKey:!!getKey()}));
+ipcMain.handle('savekey',(_,key)=>{
+  const s=readSettings();key=String(key||'').trim();delete s.model;
+  if(!key){delete s.key;delete s.enc}
+  else if(safeStorage.isEncryptionAvailable()){s.key=safeStorage.encryptString(key).toString('base64');s.enc=true}
+  else{s.key=key;s.enc=false}
+  writeSettings(s);return !!key;
+});
+// Shorts: find the best parts, then build each one as a 9:16 video
+ipcMain.handle('findshorts',(_,{script,count})=>{
+  const d=parse(script);if(d.errors.length)throw new Error(d.errors[0]);
+  return shorts.pick(d,{count,key:getKey(),model:readSettings().model,remember:m=>{const s=readSettings();s.model=m;writeSettings(s)}});
+});
+ipcMain.handle('makeshorts',(_,{script,parts,images,music,voice,captions,fit})=>{
+  const d=parse(script);d.voice=voice;if(captions)d.captions=captions;
+  if(d.errors.length)throw new Error(d.errors[0]);
+  return shorts.make(d,parts,{images,music,fit,folder:path.join(images,'Shorts')},render,p=>win.webContents.send('shortsprogress',p));
+});

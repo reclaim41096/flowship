@@ -75,7 +75,9 @@ async function render(d,{images,music,out},progress,tts=speak){
       const m=s.motion,p=`on/${frames}`,mid='iw/2-(iw/zoom/2)';
       const z=m.includes('out')?`1.35-0.35*${p}`:m.includes('pan')?'1.35':`1+0.35*${p}`;
       const x=m.includes('left')?`(iw-iw/zoom)*(1-${p})`:m.includes('right')?`(iw-iw/zoom)*${p}`:mid;
-      let vf=`scale=${W*2}:${H*2}:flags=lanczos:force_original_aspect_ratio=increase,crop=${W*2}:${H*2},zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=30,unsharp=5:5:0.5:5:5:0.0`;
+      // Fit: the whole picture in the middle over a soft blurred copy of itself (used for Shorts made from wide pictures)
+      const fill=d.fit?`split[a][b];[a]scale=${W/4}:${H/4}:force_original_aspect_ratio=increase,crop=${W/4}:${H/4},boxblur=10,eq=brightness=-0.06,scale=${W*2}:${H*2}[bg];[b]scale=${W*2}:${H*2}:flags=lanczos:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`:`scale=${W*2}:${H*2}:flags=lanczos:force_original_aspect_ratio=increase,crop=${W*2}:${H*2}`;
+      let vf=`${fill},zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=30,unsharp=5:5:0.5:5:5:0.0`;
       if(srt&&!/^(none|no|off)/i.test(d.captions)){fs.writeFileSync(path.join(tmp,'c.srt'),srt);vf+=`,subtitles=c.srt:force_style='Fontname=Arial,Fontsize=${u(cap.size)},Bold=1,Outline=1.2,Shadow=0,Alignment=2,MarginV=${u(H*cap.bottom)},MarginL=${side},MarginR=${side}'`}
       await f(['-i',findImage(images,i+1),...audio,'-vf',vf,'-af','apad','-t',String(length),'-c:v','libx264','-preset','medium','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-ar','44100',`s${i}.mp4`]);
       clips.push(`file 's${i}.mp4'`);

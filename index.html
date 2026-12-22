@@ -49,6 +49,11 @@ dialog h2{font:800 24px/1.1 var(--f);margin-bottom:14px}
 dialog form{display:grid;gap:12px}
 dialog input[type=range]{width:100%;accent-color:var(--blue)}
 dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+#shbox{width:560px}#shlist{display:grid;gap:8px;max-height:260px;overflow:auto}
+#shlist label{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;background:#fff;border-radius:4px;font-weight:600}
+#shlist input{margin-top:4px;accent-color:var(--blue)}#shlist small{display:block;font-weight:500;opacity:.75}
+#shkey{display:flex;gap:8px}#shkey input{flex:1;font:inherit;padding:6px 8px}
+#shgo{background:var(--hull);color:#fff}#shgo:hover:enabled{background:#234869}
 #mvgo{background:var(--hull);color:#fff}#mvgo:hover:enabled{background:#234869}
 #info{background:linear-gradient(var(--hull) 78%,var(--red) 78%);color:#fff;padding:11px 80px 21px 24px;margin-left:-24px;clip-path:polygon(0 0,100% 0,calc(100% - 46px) 100%,0 100%)}
 </style>
@@ -75,6 +80,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 <div id="go">
 <progress id="bar" value="0" hidden></progress><div id="status" role="status"></div>
 <button id="open" hidden>Show my video</button>
+<button class="quiet" id="shorts" disabled>Make Shorts</button>
 <button id="make" disabled>Make video</button>
 </div>
 </aside>
@@ -87,6 +93,20 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 <small>The music repeats until the video ends. The picture is not changed. The new video is saved next to the original.</small>
 <progress id="mvbar" value="0" max="100" hidden></progress><div id="mvstatus" role="status"></div>
 <div class="row"><button type="button" id="mvshow" hidden>Show video</button><button value="close" id="mvclose">Close</button><button type="button" id="mvgo" disabled>Add music</button></div>
+</form></dialog>
+<dialog id="shbox"><form method="dialog">
+<h2>Make Shorts from this script</h2>
+<small>Flowship picks the best parts and builds each one again as a tall 9:16 video, with the same pictures, voice and captions. They are saved in a Shorts folder inside your images folder.</small>
+<label>How many Shorts<select id="shcount"><option>1</option><option>2</option><option selected>3</option></select></label>
+<label>Pictures<select id="shfit"><option value="fill">Fill the screen (cuts off the sides)</option><option value="fit">Show the whole picture (soft blurred edges)</option></select></label>
+<details><summary id="shkeyinfo">Gemini key</summary>
+<small>With a key, Gemini reads the script and picks the best parts. Without one, or with no internet, Flowship uses its own rules. The key is saved on this PC only.</small>
+<div id="shkey"><input type="password" id="shkeyin" placeholder="Paste your Gemini API key" autocomplete="off"><button type="button" id="shkeysave">Save</button><button type="button" class="quiet" id="shkeydel">Remove</button></div>
+</details>
+<button type="button" id="shfind">Find the best parts</button>
+<div id="shlist"></div>
+<progress id="shbar" value="0" hidden></progress><div id="shstatus" role="status"></div>
+<div class="row"><button type="button" id="shshow" hidden>Show Shorts</button><button value="close" id="shclose">Close</button><button type="button" id="shgo" disabled>Make Shorts</button></div>
 </form></dialog>
 <footer><div id="strip"></div><div id="info">Your scenes will appear here.</div></footer>
 <script src="parser.js"></script>
@@ -105,6 +125,7 @@ function update(){
   $('portraits').disabled=!images||!has||d.errors.length>0||!d.portraits.length;
   $('flow').disabled=!images||!has||d.errors.length>0;
   $('make').disabled=busy||!images||!has||d.errors.length>0;
+  $('shorts').disabled=busy||!images||!has||d.errors.length>0;
 }
 $('script').oninput=()=>{update();clearTimeout(window.tt);window.tt=setTimeout(loadThumbs,600)};
 $('ratio').onchange=update;
@@ -159,4 +180,30 @@ $('mvgo').onclick=async()=>{mv.busy=true;mvCheck();$('mvshow').hidden=true;$('mv
   catch(e){$('mvstatus').textContent=e.message.replace(/^.*Error: /,'')}
   mv.busy=false;$('mvbar').hidden=true;mvCheck()};
 $('mvshow').onclick=()=>api.show(mv.out);
+// Shorts from this script
+let sh={parts:[],out:[],busy:false};
+const shCheck=()=>{const any=[...document.querySelectorAll('#shlist input')].some(x=>x.checked);$('shgo').disabled=sh.busy||!any;$('shfind').disabled=sh.busy;$('shclose').disabled=sh.busy};
+const shKeyInfo=async()=>{const s=await api.settings();$('shkeyinfo').textContent=s.hasKey?'Gemini key: saved':'Gemini key: not set (built-in rules are used)'};
+$('shorts').onclick=()=>{sh.parts=[];$('shlist').replaceChildren();$('shstatus').textContent='';$('shshow').hidden=true;shKeyInfo();shCheck();$('shbox').showModal()};
+$('shbox').oncancel=e=>{if(sh.busy)e.preventDefault()};
+$('shkeysave').onclick=async()=>{const k=$('shkeyin').value.trim();if(!k)return;await api.savekey(k);$('shkeyin').value='';shKeyInfo()};
+$('shkeydel').onclick=async()=>{await api.savekey('');shKeyInfo()};
+$('shfind').onclick=async()=>{sh.busy=true;shCheck();$('shstatus').textContent='Reading the script...';$('shlist').replaceChildren();
+  try{const r=await api.findshorts({script:$('script').value,count:+$('shcount').value});sh.parts=r.parts;
+    $('shlist').replaceChildren(...r.parts.map((p,i)=>{const l=document.createElement('label'),c=document.createElement('input'),t=document.createElement('span');
+      c.type='checkbox';c.checked=true;c.onchange=shCheck;c.dataset.i=i;
+      t.textContent=`Scenes ${p.start} to ${p.end}, about ${p.seconds} sec: ${p.title}`;
+      const m=document.createElement('small');m.textContent=`${p.reason} (${p.source==='rules'?'picked by the built-in rules':p.source})`;t.append(m);
+      l.append(c,t);return l}));
+    $('shstatus').textContent=r.parts.length?(r.note||'Untick any you do not want.'):'No part of this script fits a Short (20 to 58 seconds).'}
+  catch(e){$('shstatus').textContent=e.message.replace(/^.*Error: /,'')}
+  sh.busy=false;shCheck()};
+api.onShortsProgress(p=>{$('shbar').hidden=false;$('shbar').max=p.total;$('shbar').value=p.done;$('shstatus').textContent=`${p.step} (${p.done}/${p.total})`});
+$('shgo').onclick=async()=>{const parts=[...document.querySelectorAll('#shlist input')].filter(x=>x.checked).map(x=>sh.parts[+x.dataset.i]);
+  sh.busy=true;busy=true;update();shCheck();$('shshow').hidden=true;
+  try{sh.out=await api.makeshorts({script:$('script').value,parts,images,music,voice:$('voice').value,captions:$('captions').value,fit:$('shfit').value});
+    $('shstatus').textContent=`Done. ${sh.out.length} Shorts saved, with title ideas in a text file next to them.`;$('shshow').hidden=false}
+  catch(e){$('shstatus').textContent=e.message.replace(/^.*Error: /,'')}
+  sh.busy=false;busy=false;$('shbar').hidden=true;update();shCheck()};
+$('shshow').onclick=()=>api.show(sh.out[0]);
 </script>
