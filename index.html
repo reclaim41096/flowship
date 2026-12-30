@@ -37,6 +37,9 @@ aside{display:flex;flex-direction:column;gap:14px;min-height:0}
 #vlist select{width:auto;padding:2px 4px;font-size:14px}
 #vlist button{padding:2px 6px;font-size:14px;border-color:transparent;text-decoration:underline}
 #vstatus{white-space:pre-line}
+#vtparts{display:grid;gap:8px}
+#vtparts div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;background:#fff;border-radius:4px}
+#vtparts small{display:block;font-weight:500;opacity:.75}
 small{font-size:15px;overflow-wrap:anywhere}small:empty{display:none}
 #go{display:flex;flex-direction:column;gap:8px;padding:3px}
 #make{background:var(--flag);border-color:var(--flag);font-size:24px;font-weight:800;padding:13px 18px}
@@ -89,6 +92,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 <button id="portraits" disabled>1. Make character portraits</button>
 <button id="flow" disabled>2. Make scene images</button>
 <button class="quiet" id="copy">Copy image prompts</button>
+<button class="quiet" id="vtext">Copy voice text</button>
 <button class="quiet" id="stop">Stop images</button>
 <button class="quiet" id="addon">Show Flow add-on folder</button>
 <button id="music">Add music (optional)</button><small id="mname"></small>
@@ -101,6 +105,12 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 <button id="make" disabled>Make video</button>
 </div>
 </aside>
+<dialog id="vtbox"><form method="dialog">
+<h2>Voice text</h2>
+<small>Your narration is longer than one ElevenLabs file (5,000 characters), so it is split at sentence ends. Copy each part, make one recording per part, then add all the files in My voice files.</small>
+<div id="vtparts"></div>
+<div class="row"><button value="close">Close</button></div>
+</form></dialog>
 <dialog id="mvbox"><form method="dialog">
 <h2>Add music to a finished video</h2>
 <button type="button" id="mvvideo">Choose video</button><small id="mvvname"></small>
@@ -145,6 +155,7 @@ function update(){
   $('make').disabled=busy||!images||!has||d.errors.length>0;
   $('shorts').disabled=busy||!images||!has||d.errors.length>0;
   $('vcheck').disabled=busy||!has||d.errors.length>0||!vfiles.length;
+  $('vtext').disabled=!has||d.errors.length>0;
 }
 $('script').oninput=()=>{update();clearTimeout(window.tt);window.tt=setTimeout(loadThumbs,600)};
 $('ratio').onchange=update;
@@ -169,6 +180,31 @@ IMAGE: ADA looks down at her phone under a street lamp, quiet sadness
 LIGHT: warm lamp from above, cool phone glow
 MOTION: slow zoom out
 NARRATOR: He was not coming.`;update()};
+// Voice text for ElevenLabs: only what the narrator says, one paragraph per section, in parts of up to 5,000 characters
+const LIMIT=5000;
+function voiceText(){
+  const paras=[];let key=null;
+  d.scenes.forEach((x,i)=>{const k=d.shots?x.sceneNo:i,t=x.lines.map(l=>l.text.trim()).filter(Boolean).join(' ');
+    if(!t)return;if(k===key&&paras.length)paras[paras.length-1]+=' '+t;else paras.push(t);key=k});
+  const parts=[];let cur='';
+  const add=t=>{if(!cur)cur=t;else if(cur.length+2+t.length<=LIMIT)cur+='\n\n'+t;else{parts.push(cur);cur=t}};
+  for(const p of paras){
+    if(p.length<=LIMIT){add(p);continue}
+    let chunk='';for(const sn of p.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g)||[p]){if(chunk&&chunk.length+sn.length>LIMIT){add(chunk.trim());chunk=''}chunk+=sn}
+    if(chunk.trim())add(chunk.trim());
+  }
+  if(cur)parts.push(cur);
+  return parts;
+}
+$('vtext').onclick=async()=>{
+  const parts=voiceText();if(!parts.length){$('status').textContent='There is no narration in the script yet.';return}
+  const n=parts.join('\n\n').length;
+  if(parts.length===1){await api.copy(parts[0]);$('status').textContent=`Copied the voice text (${n.toLocaleString()} characters). Paste it into ElevenLabs.`;return}
+  $('vtparts').replaceChildren(...parts.map((t,i)=>{const row=document.createElement('div'),info=document.createElement('span'),b=document.createElement('button');
+    info.textContent=`Part ${i+1}, ${t.length.toLocaleString()} characters`;const m=document.createElement('small');m.textContent=t.slice(0,70)+'...';info.append(m);
+    b.type='button';b.textContent='Copy';b.onclick=async()=>{await api.copy(t);b.textContent='Copied'};
+    row.append(info,b);return row}));
+  $('vtbox').showModal()};
 $('copy').onclick=async()=>{await api.copy(d.prompts.map((p,i)=>`${i+1}. ${p}`).join('\n\n'));$('status').textContent=`Copied ${d.prompts.length} prompts.`};
 const loadThumbs=async()=>{if(images){thumbs=await api.thumbs({images,count:d.scenes.length});update()}};
 $('folder').onclick=async()=>{images=await api.pick('folder');$('fname').textContent=images;update();loadThumbs()};
