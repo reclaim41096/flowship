@@ -1,15 +1,33 @@
 const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,nativeImage,safeStorage}=require('electron'),path=require('path');
 const parse=require('./parser'),render=require('./render');
-const bridge=require('./bridge'),addMusic=require('./music'),shorts=require('./shorts');
+const bridge=require('./bridge'),addMusic=require('./music'),shorts=require('./shorts'),voice=require('./voice');
 let win;
 app.whenReady().then(()=>{win=new BrowserWindow({width:1240,height:800,minWidth:900,minHeight:620,autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js')}});win.loadFile('index.html');win.on('page-title-updated',e=>{e.preventDefault();win.setTitle('Flowship '+app.getVersion())});checkForUpdate();bridge.listen(p=>win.webContents.send('progress',p))});
 app.on('window-all-closed',()=>app.quit());
 ipcMain.handle('pick',async(_,kind)=>{const r=await dialog.showOpenDialog(win,kind==='folder'?{properties:['openDirectory']}:kind==='video'?{properties:['openFile'],filters:[{name:'Video',extensions:['mp4','mov','mkv','m4v']}]}:{properties:['openFile'],filters:[{name:'Music',extensions:['mp3','wav','m4a']}]});return r.filePaths[0]||''});
 ipcMain.handle('copy',(_,t)=>clipboard.writeText(t));
 ipcMain.handle('show',(_,f)=>shell.showItemInFolder(f));
-ipcMain.handle('make',async(_,{script,ratio,captions,images,music,voice})=>{
-  const d=parse(script);d.voice=voice;if(ratio)d.ratio=ratio;if(captions)d.captions=captions;
+// Your own voice files: listen (Whisper or Gemini), match to the script, then put the cuts on the lines
+const voiceOpt=()=>({data:app.getPath('userData'),key:getKey(),model:readSettings().voiceModel,log,remember:m=>{const s=readSettings();s.voiceModel=m;writeSettings(s)}});
+const say=t=>win.webContents.send('voiceprogress',t);
+async function useMyVoice(d,mine){
+  const r=await voice.match(d,mine.files,mine.engine,voiceOpt(),say);
+  if(r.report.missing.length&&!mine.allowMissing)throw new Error('MISSING:'+JSON.stringify(r.report.missing));
+  voice.attach(d,r.lines);
+  d.scenes.forEach(s=>s.lines.forEach(l=>{if(!l.voice)l.voice={silent:Math.max(1,l.text.split(/\s+/).length/2.5)}}));
+  say('');return r.report;
+}
+ipcMain.handle('voicepick',async()=>{const r=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters:[{name:'Voice recordings',extensions:['mp3','wav','m4a','aac','ogg','flac','webm','opus']}]});return r.filePaths});
+ipcMain.handle('voicematch',async(_,{script,files,engine})=>{
+  const d=parse(script);if(d.errors.length)throw new Error(d.errors[0]);
+  log(`--- Flowship ${app.getVersion()}: matching ${files.length} voice files with ${engine}`);
+  try{const r=await voice.match(d,files,engine,voiceOpt(),say);say('');return r.report}
+  catch(e){log('Voice matching failed: '+e.message);say('');throw e}
+});
+ipcMain.handle('make',async(_,{script,ratio,captions,images,music,voice:v,mine})=>{
+  const d=parse(script);d.voice=v;if(ratio)d.ratio=ratio;if(captions)d.captions=captions;
   if(d.errors.length)throw new Error(d.errors[0]);
+  if(mine)await useMyVoice(d,mine);
   const r=await dialog.showSaveDialog(win,{defaultPath:d.title.replace(/[^\w ]/g,'')+'.mp4'});
   if(!r.filePath)return '';
   await render(d,{images,music,out:r.filePath},p=>win.webContents.send('progress',p));
@@ -79,8 +97,9 @@ ipcMain.handle('findshorts',(_,{script,count})=>{
   return shorts.pick(d,{count,key:getKey(),model:readSettings().model,log,remember:m=>{const s=readSettings();s.model=m;writeSettings(s)}});
 });
 ipcMain.handle('shortslog',()=>{const f=logFile();if(!require('fs').existsSync(f))require('fs').writeFileSync(f,'');return shell.openPath(f)});
-ipcMain.handle('makeshorts',(_,{script,parts,images,music,voice,captions,fit})=>{
-  const d=parse(script);d.voice=voice;if(captions)d.captions=captions;
+ipcMain.handle('makeshorts',async(_,{script,parts,images,music,voice:v,captions,fit,mine})=>{
+  const d=parse(script);d.voice=v;if(captions)d.captions=captions;
   if(d.errors.length)throw new Error(d.errors[0]);
+  if(mine)await useMyVoice(d,{...mine,allowMissing:true});
   return shorts.make(d,parts,{images,music,fit,folder:path.join(images,'Shorts')},render,p=>win.webContents.send('shortsprogress',p));
 });

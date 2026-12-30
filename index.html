@@ -29,6 +29,14 @@ aside{display:flex;flex-direction:column;gap:14px;min-height:0}
 #portraits:hover:enabled,#flow:hover:enabled{background:#234869}
 #tools .quiet{border-color:transparent;padding:4px 2px;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
 #music{margin-top:8px}
+#vbox{display:grid;gap:6px;padding:10px 12px;border-left:6px solid var(--flag);background:#fff8;border-radius:4px}
+#vlist{display:grid;gap:4px}
+#vlist div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;font-size:15px;background:#fff;padding:4px 6px;border-radius:3px}
+#vlist span{overflow-wrap:anywhere;line-height:1.2}
+#vlist em{grid-column:1/-1;font-style:normal;font-weight:500;font-size:14px;opacity:.75}
+#vlist select{width:auto;padding:2px 4px;font-size:14px}
+#vlist button{padding:2px 6px;font-size:14px;border-color:transparent;text-decoration:underline}
+#vstatus{white-space:pre-line}
 small{font-size:15px;overflow-wrap:anywhere}small:empty{display:none}
 #go{display:flex;flex-direction:column;gap:8px;padding:3px}
 #make{background:var(--flag);border-color:var(--flag);font-size:24px;font-weight:800;padding:13px 18px}
@@ -62,13 +70,22 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 <div id="setup">
 <label>Shape<select id="ratio"><option value="">As written in script</option><option>16:9</option><option>9:16</option></select></label>
 <label>Captions<select id="captions"><option value="">As written in script</option><option value="simple">On</option><option value="none">Off</option></select></label>
-<label>Voice<select id="voice"><option value="ljspeech">Female 1</option><option value="kristin">Female 2</option><option value="joe">Male 1</option><option value="joe-deep">Male 2 (deeper)</option></select></label>
+<label>Voice<select id="voice"><option value="ljspeech">Female 1</option><option value="kristin">Female 2</option><option value="joe">Male 1</option><option value="joe-deep">Male 2 (deeper)</option><option value="files">My own voice files (Piper off)</option></select></label>
 </div>
 <textarea id="script" aria-label="Script" placeholder="Paste your script here"></textarea>
 </main>
 <aside>
 <div id="tools">
 <button id="folder">Choose images folder</button><small id="fname">Name images 1.png, 2.png and so on.</small>
+<div id="vbox" hidden>
+<b>My voice files</b>
+<small>Add your recordings in any order. Flowship listens to them and matches each line of the script.</small>
+<label>Listen with<select id="vengine"><option value="whisper">Whisper (free, offline)</option><option value="gemini">Gemini (needs internet)</option></select></label>
+<button id="vadd">Add voice files</button>
+<div id="vlist"></div>
+<button class="quiet" id="vcheck" disabled>Check my voice files</button>
+<small id="vstatus"></small>
+</div>
 <button id="portraits" disabled>1. Make character portraits</button>
 <button id="flow" disabled>2. Make scene images</button>
 <button class="quiet" id="copy">Copy image prompts</button>
@@ -111,21 +128,23 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 <footer><div id="strip"></div><div id="info">Your scenes will appear here.</div></footer>
 <script src="parser.js"></script>
 <script>
-const $=id=>document.getElementById(id);let thumbs={},images='',music='',out='',d=parseScript(''),busy=false;
+const $=id=>document.getElementById(id);let thumbs={},images='',music='',out='',d=parseScript(''),busy=false,vfiles=[],vreport=null;
 function update(){
   d=parseScript($('script').value);
   const has=$('script').value.trim();
-  $('info').textContent=!has?'Your scenes will appear here.':d.errors[0]||`${d.scenes.length} scenes, about ${Math.floor(d.seconds/60)} min ${d.seconds%60} sec`;
+  const warn=parseScript.checks(d);
+  $('info').textContent=!has?'Your scenes will appear here.':d.errors[0]||`${d.scenes.length} ${d.shots?'shots':'scenes'}, about ${Math.floor(d.seconds/60)} min ${d.seconds%60} sec`+(warn.length?`. ${warn.length} thing${warn.length>1?'s':''} to check before making it.`:'');
   $('strip').className=($('ratio').value||d.ratio)==='9:16'?'tall':'';
   $('strip').replaceChildren(...d.scenes.map((s,i)=>{
     const e=document.createElement('div'),t=thumbs[i+1];e.className='f';
     if(t){e.classList.add('ok');e.title='Click to open';e.innerHTML=`<img alt=""><b>${i+1}</b>`;e.firstChild.src=t.url;e.onclick=()=>api.openimg(t.file)}
-    else e.title=e.textContent=`${i+1}. ${s.image}`;
+    else e.title=e.textContent=`${i+1}. ${d.shots?'Shot '+s.id+': ':''}${s.image}`;
     return e}));
   $('portraits').disabled=!images||!has||d.errors.length>0||!d.portraits.length;
   $('flow').disabled=!images||!has||d.errors.length>0;
   $('make').disabled=busy||!images||!has||d.errors.length>0;
   $('shorts').disabled=busy||!images||!has||d.errors.length>0;
+  $('vcheck').disabled=busy||!has||d.errors.length>0||!vfiles.length;
 }
 $('script').oninput=()=>{update();clearTimeout(window.tt);window.tt=setTimeout(loadThumbs,600)};
 $('ratio').onchange=update;
@@ -160,10 +179,53 @@ $('flow').onclick=()=>make(false);
 $('stop').onclick=async()=>{await api.stop();$('status').textContent='Stopped.'};
 $('addon').onclick=()=>api.addon();
 api.onProgress(p=>{if(/Saved|All images/.test(p.step))loadThumbs();$('bar').hidden=false;$('bar').max=p.total;$('bar').value=p.done;$('status').textContent=`${p.step} (${p.done}/${p.total})`});
-$('make').onclick=async()=>{busy=true;update();$('open').hidden=true;
-  try{out=await api.make({script:$('script').value,ratio:$('ratio').value,captions:$('captions').value,images,music,voice:$('voice').value});if(out){$('status').textContent='Video saved.';$('open').hidden=false}}
-  catch(e){$('status').textContent=e.message.replace(/^.*Error: /,'')}
+// Own voice files: what is sent with Make video and Make Shorts
+const mine=extra=>$('voice').value==='files'?{files:vfiles.map(f=>({path:f.path,part:+f.part||0})),engine:$('vengine').value,...extra}:null;
+const errText=e=>e.message.replace(/^.*Error: /,'');
+const missingText=e=>{const m=e.message.match(/MISSING:(\[.*\])/);if(!m)return '';const list=JSON.parse(m[1]);return list.slice(0,12).map(x=>`${x.label}: ${x.text}`).join('\n')+(list.length>12?`\n...and ${list.length-12} more`:'')};
+$('make').onclick=async()=>{
+  const warn=parseScript.checks(d);
+  if(warn.length&&!confirm('Before you make the video, check these:\n\n- '+warn.join('\n- ')+'\n\nMake it anyway?'))return;
+  if($('voice').value==='files'&&!vfiles.length){$('status').textContent='Add your voice files first, or choose a Piper voice.';return}
+  busy=true;update();$('open').hidden=true;
+  const go=extra=>api.make({script:$('script').value,ratio:$('ratio').value,captions:$('captions').value,images,music,voice:$('voice').value,mine:mine(extra)});
+  try{
+    try{out=await go()}
+    catch(e){const miss=missingText(e);if(!miss)throw e;
+      if(!confirm('These lines are not in your voice files:\n\n'+miss+'\n\nMake the video anyway? Those shots will be silent.')){$('status').textContent='Stopped. Record the missing lines and add the file.';out=''}
+      else out=await go({allowMissing:true})}
+    if(out){$('status').textContent='Video saved, with a captions file (.srt) next to it.';$('open').hidden=false}}
+  catch(e){$('status').textContent=errText(e)}
   busy=false;$('bar').hidden=true;update()};
+// My voice files list
+const vShow=()=>{
+  $('vbox').hidden=$('voice').value!=='files';
+  $('vlist').replaceChildren(...vfiles.map((f,i)=>{
+    const row=document.createElement('div'),name=document.createElement('span'),sel=document.createElement('select'),del=document.createElement('button');
+    name.textContent=f.path.split(/[\\/]/).pop();name.title=f.path;
+    sel.title='Which part of the video this file is';
+    sel.append(new Option('Auto','0'),...vfiles.map((_,k)=>new Option('Part '+(k+1),String(k+1))));sel.value=String(f.part||0);
+    sel.onchange=()=>{f.part=+sel.value;vreport=null;vShow()};
+    del.type='button';del.textContent='Remove';del.onclick=()=>{vfiles.splice(i,1);vreport=null;vShow();update()};
+    row.append(name,sel,del);
+    const r=vreport&&vreport.files.find(x=>x.path===f.path);
+    if(r){const em=document.createElement('em');em.textContent=r.count?`Part ${r.order}: ${r.first.replace(/^\w+ /,'')} to ${r.last.replace(/^\w+ /,'')} (${r.count} lines)`:`Part ${r.order}: no lines matched`;row.append(em)}
+    return row}));
+};
+$('voice').onchange=()=>{vShow();update()};
+$('vengine').value=localStorage.getItem('vengine')||'whisper';
+$('vengine').onchange=()=>{localStorage.setItem('vengine',$('vengine').value);vreport=null;vShow()};
+$('vadd').onclick=async()=>{const add=await api.voicepick();for(const p of add)if(!vfiles.some(f=>f.path===p))vfiles.push({path:p,part:0});vreport=null;$('vstatus').textContent='';vShow();update()};
+api.onVoiceProgress(t=>{$('vstatus').textContent=t;if(busy&&t)$('status').textContent=t});
+$('vcheck').onclick=async()=>{busy=true;update();$('vstatus').textContent='Listening...';
+  try{const r=await api.voicematch({script:$('script').value,files:mine().files,engine:$('vengine').value});vreport=r;
+    let t=`Matched ${r.matched} of ${r.total} lines.`;
+    if(r.missing.length)t+=`\nNot found: ${r.missing.slice(0,10).map(x=>x.label.replace(/^\w+ /,'')).join(', ')}${r.missing.length>10?' and more':''}.`;
+    if(r.split.length)t+=`\nCut in the middle of a line (between two files): ${r.split.join(', ')}.`;
+    if(!r.missing.length)t+='\nAll lines found. Ready to make the video.';
+    $('vstatus').textContent=t}
+  catch(e){$('vstatus').textContent=errText(e)}
+  busy=false;vShow();update()};
 $('open').onclick=()=>api.show(out);
 // Add music to a finished video
 let mv={video:'',music:'',out:'',busy:false};
@@ -201,7 +263,7 @@ $('shfind').onclick=async()=>{sh.busy=true;shCheck();$('shstatus').textContent='
 api.onShortsProgress(p=>{$('shbar').hidden=false;$('shbar').max=p.total;$('shbar').value=p.done;$('shstatus').textContent=`${p.step} (${p.done}/${p.total})`});
 $('shgo').onclick=async()=>{const parts=[...document.querySelectorAll('#shlist input')].filter(x=>x.checked).map(x=>sh.parts[+x.dataset.i]);
   sh.busy=true;busy=true;update();shCheck();$('shshow').hidden=true;
-  try{sh.out=await api.makeshorts({script:$('script').value,parts,images,music,voice:$('voice').value,captions:$('captions').value,fit:$('shfit').value});
+  try{sh.out=await api.makeshorts({script:$('script').value,parts,images,music,voice:$('voice').value,captions:$('captions').value,fit:$('shfit').value,mine:mine()});
     $('shstatus').textContent=`Done. ${sh.out.length} Shorts saved, with title ideas in a text file next to them.`;$('shshow').hidden=false}
   catch(e){$('shstatus').textContent=e.message.replace(/^.*Error: /,'')}
   sh.busy=false;busy=false;$('shbar').hidden=true;update();shCheck()};

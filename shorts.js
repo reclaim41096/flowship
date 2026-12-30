@@ -11,7 +11,9 @@ const WEAK=/^(so|and|then|that's|that is|this|these|those|it|its|it's|they|their
 
 const words=t=>t.trim().split(/\s+/).filter(Boolean).length;
 // Rough length of a scene in seconds, close to how long the voice takes to read it
-const sceneSeconds=s=>Math.max(s.duration||0,s.lines.reduce((t,l)=>t+words(l.text)/2.5+0.55,0.3),2);
+// Shots (the new format) have one short line and a short pause; recorded voice uses its real length
+const sceneSeconds=s=>s.id?Math.max(s.duration||0,s.lines.reduce((t,l)=>t+(l.voice&&!l.voice.silent?l.voice.end-l.voice.start:words(l.text)/2.5)+0.15,0),1.2)
+  :Math.max(s.duration||0,s.lines.reduce((t,l)=>t+words(l.text)/2.5+0.55,0.3),2);
 const isHost=s=>s.lines.some(l=>HOST.test(l.text));
 const firstLine=s=>(s.lines[0]||{text:''}).text;
 
