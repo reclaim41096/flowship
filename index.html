@@ -7,7 +7,7 @@
 :root{--fog:#d3dfe4;--sheet:#fff;--hull:#16304b;--red:#a52f28;--flag:#f6c21c;--blue:#2443b8;--green:#24694f;--line:#9fb3bd;--f:Sofia,"Bahnschrift","Segoe UI",sans-serif}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
-body{font:600 17px/1.35 var(--f);background:var(--fog);color:var(--hull);height:100vh;overflow:hidden;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) 290px;gap:16px 24px;padding:18px 24px 0}
+body{font:600 17px/1.35 var(--f);background:var(--fog);color:var(--hull);height:100vh;overflow:hidden;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) clamp(300px,36vw,460px);gap:16px 24px;padding:18px 24px 0}
 header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
 h1{display:flex;align-items:baseline;font:800 38px/1 var(--f);letter-spacing:-.5px}
 h1 svg{align-self:center;height:30px;margin-right:12px}
@@ -23,12 +23,12 @@ button{padding:9px 14px;text-align:left;border:1px solid var(--hull);background:
 button:hover:enabled{background:#fff8}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 button:disabled{opacity:.5;cursor:default}
-aside{display:flex;flex-direction:column;gap:14px;min-height:0}
-#tools{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:3px}
+aside{grid-column:2;grid-row:2/4;display:flex;flex-direction:column;gap:14px;min-height:0;padding-bottom:18px}
+#tools{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:8px;padding:3px}
+#folder,#fname,#mname,#vbox{grid-column:1/-1}
 #portraits,#flow{background:var(--hull);color:#fff}
 #portraits:hover:enabled,#flow:hover:enabled{background:#234869}
 #tools .quiet{border-color:transparent;padding:4px 2px;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
-#music{margin-top:8px}
 #vbox{display:grid;gap:6px;padding:10px 12px;border-left:6px solid var(--flag);background:#fff8;border-radius:4px}
 #vlist{display:grid;gap:4px}
 #vlist div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;font-size:15px;background:#fff;padding:4px 6px;border-radius:3px}
@@ -47,7 +47,7 @@ small{font-size:15px;overflow-wrap:anywhere}small:empty{display:none}
 #status{overflow-wrap:anywhere;max-height:96px;overflow:auto}#status:empty{display:none}
 progress{width:100%;height:10px;appearance:none;border:0;background:#fff}
 progress::-webkit-progress-bar{background:#fff}progress::-webkit-progress-value{background:var(--blue)}
-footer{grid-column:1/-1;min-width:0;margin:0 -24px 0 0}
+footer{grid-column:1;grid-row:3;min-width:0}
 #strip{display:flex;align-items:flex-end;gap:4px;overflow-x:auto;padding:4px 70px 0 4px;scrollbar-width:thin;scrollbar-color:var(--hull) transparent}
 .f{position:relative;flex:0 0 200px;height:113px;overflow:hidden;color:#fff;background:repeating-linear-gradient(90deg,#0000 0 7px,#0002 7px 10px) var(--red);padding:8px 10px;font-size:15px;line-height:1.25}
 .f:nth-child(4n+2){background-color:var(--blue)}.f:nth-child(4n+3){background-color:var(--green)}.f:nth-child(4n){background-color:#7a5410}
