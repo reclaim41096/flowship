@@ -47,7 +47,7 @@ async function make(text,{folder,out,music,cuts=[]},progress){
       if(v){
         voices.push({...v,at:t+0.1});
         s.d=v.end-v.start+(s.end?0.8:0.2);
-      }else if(cuts.length&&!s.end)s.d=Math.min(s.seconds,0.8);
+      }else if(cuts.length&&!s.end)s.d=Math.min(s.seconds,1.5);
       t+=s.d;
     }
     const total=ad.shots.reduce((a,s)=>a+s.d,0),list=[];
@@ -58,14 +58,17 @@ async function make(text,{folder,out,music,cuts=[]},progress){
       fs.writeFileSync(path.join(tmp,'t.ass'),ass(s,s.d));
       let src,g;
       if(s.end){
-        src=['-f','lavfi','-i',`color=white:s=1080x1920:r=30:d=${d}`,'-i',logo];
+        src=['-f','lavfi','-i',`color=white:s=1080x1920:r=24:d=${d}`,'-i',logo];
         g='[1]scale=900:-1[l];[0][l]overlay=(W-w)/2:500,subtitles=t.ass';
       }else{
         const clip=file(`${s.clip}.mp4`);
         if(!fs.existsSync(clip))throw new Error(`${s.clip}.mp4 is missing from the folder.`);
         // use only USE seconds of the clip, then slow it by SPEED and hold the last frame
+        // a short USE is stretched to fill the scene, and slowed footage gets blended in-between frames
+        if(s.use)s.speed=Math.min(s.speed,s.use/s.d);
+        const smooth=s.speed<1?'minterpolate=fps=24:mi_mode=blend':'fps=24';
         src=[...(s.use?['-t',String(s.use+s.start)]:[]),'-i',clip,'-i',logo];
-        g=`[0]trim=start=${s.start},setpts=(PTS-STARTPTS)/${s.speed},scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,tpad=stop_mode=clone:stop_duration=${d}[v];[1]scale=330:-1[l];[v][l]overlay=50:90,subtitles=t.ass`;
+        g=`[0]trim=start=${s.start},setpts=(PTS-STARTPTS)/${s.speed},${smooth},scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,tpad=stop_mode=clone:stop_duration=${d}[v];[1]scale=330:-1[l];[v][l]overlay=50:90,subtitles=t.ass`;
       }
       await run(['-y',...src,'-filter_complex',g+',format=yuv420p[o]','-map','[o]','-an','-t',d,'-c:v','libx264','-preset','veryfast','-crf','20',seg],tmp);
       list.push(`file '${seg}'`);
