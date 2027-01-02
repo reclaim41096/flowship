@@ -38,18 +38,18 @@ async function make(text,{folder,out,music,cuts=[]},progress){
   const file=n=>path.join(folder,n),logo=file('logo.png');
   if(!fs.existsSync(logo))throw new Error('logo.png is missing from the folder.');
   try{
-    // voiceover: a line starts with its shot and may run on; the shot before the next line stretches if needed
-    const voices=[];let n=0,t=0,busy=0;
-    for(let i=0;i<ad.shots.length;i++){
-      const s=ad.shots[i];s.d=s.seconds;
+    // tight pacing: a scene with a line lasts only as long as the line, a scene without one is a quick cut.
+    // SECONDS in the script is used when there is no voice.
+    const voices=[];let n=0,t=0;
+    for(const s of ad.shots){
       const v=s.narrator&&cuts[n++];
+      s.d=s.seconds;
       if(v){
-        if(t<busy){ad.shots[i-1].d+=busy-t;t=busy}
-        voices.push({...v,at:t});busy=t+v.end-v.start+0.15;
-      }
+        voices.push({...v,at:t+0.1});
+        s.d=v.end-v.start+(s.end?0.8:0.2);
+      }else if(cuts.length&&!s.end)s.d=Math.min(s.seconds,0.8);
       t+=s.d;
     }
-    if(t<busy)ad.shots[ad.shots.length-1].d+=busy-t;
     const total=ad.shots.reduce((a,s)=>a+s.d,0),list=[];
     for(let i=0;i<ad.shots.length;i++){
       const s=ad.shots[i],seg=`s${i}.mp4`,d=s.d.toFixed(3);
