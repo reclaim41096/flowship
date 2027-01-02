@@ -33,6 +33,17 @@ ipcMain.handle('make',async(_,{script,ratio,captions,images,music,voice:v,mine})
   await render(d,{images,music,out:r.filePath},p=>win.webContents.send('progress',p));
   return r.filePath;
 });
+ipcMain.handle('ad',async(_,{script,music,mine})=>{
+  const ad=require('./ad'),d=ad.lines(ad.parse(script));
+  await useMyVoice(d,mine);
+  const cuts=d.scenes.map(s=>s.lines[0].voice.file?s.lines[0].voice:null);
+  const f=await dialog.showOpenDialog(win,{title:'Choose the ad folder',properties:['openDirectory']});
+  if(f.canceled)return '';
+  const r=await dialog.showSaveDialog(win,{defaultPath:'Ad.mp4'});
+  if(!r.filePath)return '';
+  await ad.make(script,{folder:f.filePaths[0],out:r.filePath,music,cuts},p=>win.webContents.send('progress',p));
+  return r.filePath;
+});
 ipcMain.handle('flow',(_,{script,ratio,images,portraits})=>{
   const d=parse(script);if(ratio)d.ratio=ratio;const p=parse(script).prompts.map(x=>x.replace(/(16:9|9:16) frame/,d.ratio+' frame'));
   if(d.errors.length)throw new Error(d.errors[0]);

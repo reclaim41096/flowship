@@ -93,6 +93,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 <button id="flow" disabled>2. Make scene images</button>
 <button class="quiet" id="copy">Copy image prompts</button>
 <button class="quiet" id="vtext">Copy voice text</button>
+<button class="quiet" id="ad">Make video ad</button>
 <button class="quiet" id="stop">Stop images</button>
 <button class="quiet" id="addon">Show Flow add-on folder</button>
 <button id="music">Add music (optional)</button><small id="mname"></small>
@@ -205,6 +206,13 @@ $('vtext').onclick=async()=>{
     b.type='button';b.textContent='Copy';b.onclick=async()=>{await api.copy(t);b.textContent='Copied'};
     row.append(info,b);return row}));
   $('vtbox').showModal()};
+$('ad').onclick=async()=>{
+  if($('voice').value!=='files'||!vfiles.length){$('status').textContent='Set Voice to your own files and add your voiceover first.';return}
+  $('ad').disabled=true;
+  try{const f=await api.ad({script:$('script').value,music,mine:mine()});$('status').textContent=f?`Saved ${f}`:''}
+  catch(e){$('status').textContent=e.message.includes('MISSING:')?'Some lines were not found in your voiceover. Check that it reads every NARRATOR line.':e.message}
+  $('bar').hidden=true;$('ad').disabled=false;
+};
 $('copy').onclick=async()=>{await api.copy(d.prompts.map((p,i)=>`${i+1}. ${p}`).join('\n\n'));$('status').textContent=`Copied ${d.prompts.length} prompts.`};
 const loadThumbs=async()=>{if(images){thumbs=await api.thumbs({images,count:d.scenes.length});update()}};
 $('folder').onclick=async()=>{images=await api.pick('folder');$('fname').textContent=images;update();loadThumbs()};
